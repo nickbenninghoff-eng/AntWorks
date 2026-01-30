@@ -1,0 +1,84 @@
+.toast-container {
+  position: fixed;
+  top: 80px;
+  right: 20px;
+  z-index: 9999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  background: #2a2a2a;
+  border: 2px solid #444;
+  border-radius: 12px;
+  padding: 12px 20px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  animation: slideIn 0.3s ease-out, fadeOut 0.3s ease-in 2.7s forwards;
+  pointer-events: auto;
+}
+
+.toast-icon {
+  font-size: 18px;
+}
+
+.toast-unlock {
+  border-color: #4caf50;
+  background: linear-gradient(to right, #2a3a2a, #2a2a2a);
+}
+
+.toast-success {
+  border-color: #2196f3;
+  background: linear-gradient(to right, #2a2a3a, #2a2a2a);
+}
+
+.toast-info {
+  border-color: #888;
+}
+
+.toast-warning {
+  border-color: #ff9800;
+  background: linear-gradient(to right, #3a3020, #2a2a2a);
+}
+
+.toast-danger {
+  border-color: #f44336;
+  background: linear-gradient(to right, #3a2020, #2a2a2a);
+}
+
+.toast-discovery {
+  border-color: #9c27b0;
+  background: linear-gradient(to right, #302030, #2a2a2a);
+}
+
+.toast-boss {
+  border-color: #ff6b6b;
+  background: linear-gradient(to right, #3a1a2a, #2a2a2a);
+}
+
+@keyframes slideIn {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

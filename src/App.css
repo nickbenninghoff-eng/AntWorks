@@ -1,0 +1,246 @@
+/* Reset and base styles */
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: #1a1a1a;
+  color: #fff;
+}
+
+/* App layout */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* Header */
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 20px;
+  background: linear-gradient(to bottom, #3d3d3d, #2d2d2d);
+  border-bottom: 2px solid #4d4d4d;
+}
+
+.app-header h1 {
+  font-size: 24px;
+  margin: 0;
+  color: #fff;
+  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.era-badge {
+  background: linear-gradient(to bottom, #8B4513, #654321);
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: bold;
+  color: #fff;
+  border: 1px solid #A0522D;
+}
+
+/* Main content area */
+.app-main {
+  display: flex;
+  flex: 1;
+  min-height: 0;  /* Important: allows flex children to shrink below content size */
+  overflow: hidden;
+}
+
+
+/* Loading screen */
+.loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  background: #1a1a1a;
+  gap: 16px;
+}
+
+.loading h1 {
+  font-size: 48px;
+  color: #8B4513;
+}
+
+.loading p {
+  color: #888;
+}
+
+/* Save controls */
+.save-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.save-status {
+  font-size: 11px;
+  color: #888;
+  margin-right: 8px;
+}
+
+.save-btn {
+  padding: 6px 12px;
+  background: #555;
+  border: none;
+  color: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: background 0.2s ease;
+}
+
+.save-btn:hover {
+  background: #666;
+}
+
+.save-btn.danger {
+  background: #8B0000;
+}
+
+.save-btn.danger:hover {
+  background: #A52A2A;
+}
+
+.import-dialog {
+  position: absolute;
+  top: 60px;
+  right: 20px;
+  background: #333;
+  padding: 16px;
+  border-radius: 8px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.import-dialog textarea {
+  width: 300px;
+  height: 100px;
+  background: #222;
+  border: 1px solid #444;
+  color: #fff;
+  padding: 8px;
+  border-radius: 4px;
+  resize: none;
+  font-family: monospace;
+}
+
+.import-dialog button {
+  padding: 8px 16px;
+  background: #4caf50;
+  border: none;
+  color: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.import-dialog button:last-child {
+  background: #555;
+}
+
+/* Modal */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.8);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal {
+  background: #333;
+  padding: 32px;
+  border-radius: 12px;
+  max-width: 400px;
+  text-align: center;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+
+.modal h2 {
+  margin-bottom: 16px;
+  color: #fff;
+}
+
+.modal p {
+  margin-bottom: 12px;
+  color: #aaa;
+}
+
+.modal-btn {
+  padding: 12px 24px;
+  background: #4caf50;
+  border: none;
+  color: #fff;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: bold;
+  margin: 8px;
+}
+
+.modal-btn:hover {
+  background: #66bb6a;
+}
+
+.modal-btn.danger {
+  background: #c62828;
+}
+
+.modal-btn.danger:hover {
+  background: #e53935;
+}
+
+.modal-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #1a1a1a;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #555;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #666;
+}
+
+/* Selection */
+::selection {
+  background: #8B4513;
+  color: #fff;
+}

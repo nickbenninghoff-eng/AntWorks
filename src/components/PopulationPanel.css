@@ -1,0 +1,486 @@
+.population-panel {
+  width: 250px;
+  flex-shrink: 0;
+  background: linear-gradient(to bottom, #2d2d2d, #1a1a1a);
+  border-right: 2px solid #3d3d3d;
+  padding: 16px;
+  padding-top: 40px;
+  padding-bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+/* Custom scrollbar for the panel */
+.population-panel::-webkit-scrollbar {
+  width: 8px;
+}
+
+.population-panel::-webkit-scrollbar-track {
+  background: #1a1a1a;
+  border-radius: 4px;
+}
+
+.population-panel::-webkit-scrollbar-thumb {
+  background: #444;
+  border-radius: 4px;
+}
+
+.population-panel::-webkit-scrollbar-thumb:hover {
+  background: #555;
+}
+
+.panel-header h2 {
+  margin: 0;
+  font-size: 24px;
+  color: #fff;
+  border-bottom: 1px solid #3d3d3d;
+  padding-bottom: 10px;
+  text-align: center;
+}
+
+.ant-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ant-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: #333;
+  border-radius: 8px;
+}
+
+.ant-icon {
+  font-size: 24px;
+}
+
+.ant-name {
+  flex: 1;
+  font-weight: bold;
+  color: #fff;
+}
+
+.ant-count {
+  color: #888;
+  font-size: 14px;
+}
+
+.consumption-info {
+  font-size: 11px;
+  color: #888;
+  padding: 4px 8px;
+}
+
+.produce-btn {
+  background: linear-gradient(to bottom, #4caf50, #388e3c);
+  border: none;
+  color: white;
+  padding: 10px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: bold;
+  transition: all 0.2s ease;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.produce-btn:hover:not(.disabled) {
+  background: linear-gradient(to bottom, #66bb6a, #43a047);
+  transform: translateY(-1px);
+}
+
+.produce-btn.disabled {
+  background: #555;
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.produce-btn .cost {
+  font-size: 11px;
+  font-weight: normal;
+  opacity: 0.8;
+}
+
+.section-title {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: #888;
+  margin-top: 8px;
+}
+
+.assignments-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.assignment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  background: #333;
+  border-radius: 6px;
+}
+
+.assignment.idle {
+  background: #2a2a2a;
+  opacity: 0.7;
+}
+
+.assignment-icon {
+  font-size: 18px;
+}
+
+.assignment-label {
+  flex: 1;
+  font-size: 13px;
+  color: #ddd;
+}
+
+.assignment-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.assign-btn {
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: #555;
+  color: #fff;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: bold;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.2s ease;
+}
+
+.assign-btn:hover:not(:disabled) {
+  background: #666;
+}
+
+.assign-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.assignment-count {
+  min-width: 24px;
+  text-align: center;
+  font-weight: bold;
+  color: #fff;
+}
+
+/* Caste Cards Section */
+.caste-cards-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Caste Card - horizontal pill style matching building cards */
+.caste-card {
+  background: #3a3a3a;
+  border-radius: 16px;
+  border: 2px solid #444;
+  display: grid;
+  grid-template-columns: 44px 1fr auto;
+  align-items: center;
+  overflow: visible;
+  cursor: pointer;
+  position: relative;
+  transition: border-color 0.2s ease;
+}
+
+.caste-card:hover {
+  border-color: #555;
+}
+
+/* Can produce - vibrant, clickable look */
+.caste-card.can-produce {
+  border-color: #4caf50;
+  background: linear-gradient(to bottom, #3a4a3a, #2a3a2a);
+}
+
+.caste-card.can-produce:hover {
+  border-color: #66bb6a;
+  background: linear-gradient(to bottom, #4a5a4a, #3a4a3a);
+}
+
+.caste-card.can-produce .caste-icon {
+  background: linear-gradient(to bottom, #3a5a3a, #2a4a2a);
+}
+
+/* Unaffordable - dimmed appearance */
+.caste-card.unaffordable {
+  opacity: 0.6;
+  border-color: #3a3a3a;
+}
+
+.caste-card.unaffordable:hover {
+  border-color: #555;
+  opacity: 0.75;
+}
+
+/* At capacity - capped out look */
+.caste-card.at-cap {
+  opacity: 0.5;
+  border-color: #555;
+}
+
+.caste-card.at-cap .caste-count {
+  color: #ff9800;
+}
+
+/* Queue full */
+.caste-card.queue-full {
+  opacity: 0.6;
+  border-color: #3a3a3a;
+}
+
+/* No production (queen) - neutral */
+.caste-card.no-production {
+  cursor: default;
+}
+
+/* Tooltip for consumption info */
+.caste-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #1a1a1a;
+  border: 1px solid #555;
+  border-radius: 8px;
+  padding: 10px 12px;
+  min-width: 200px;
+  z-index: 10000;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
+.caste-tooltip::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+  border-top-color: #555;
+}
+
+.caste-card:hover .caste-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+.caste-tooltip .tooltip-title {
+  font-weight: bold;
+  color: #fff;
+  margin-bottom: 4px;
+}
+
+.caste-tooltip .tooltip-description {
+  font-size: 11px;
+  color: #aaa;
+  margin-bottom: 8px;
+  line-height: 1.3;
+}
+
+.caste-tooltip .tooltip-consumption {
+  font-size: 11px;
+  color: #ff9800;
+}
+
+.caste-tooltip .tooltip-total {
+  font-size: 11px;
+  color: #ff6b6b;
+  margin-top: 4px;
+}
+
+.caste-icon {
+  font-size: 20px;
+  background: linear-gradient(to bottom, #4a4a4a, #333);
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid #444;
+  padding: 8px 0;
+  border-top-left-radius: 14px;
+  border-bottom-left-radius: 14px;
+}
+
+.caste-info {
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.caste-header {
+  display: flex;
+  align-items: center;
+}
+
+.caste-name {
+  font-size: 12px;
+  font-weight: bold;
+  color: #fff;
+}
+
+.caste-count {
+  font-size: 13px;
+  font-weight: bold;
+  color: #888;
+  padding-right: 10px;
+  min-width: 45px;
+  text-align: right;
+}
+
+/* Cost display where consumption used to be */
+.caste-cost-display {
+  display: flex;
+  gap: 6px;
+  font-size: 10px;
+}
+
+.caste-cost-display .cost-item {
+  color: #8bc34a;
+}
+
+.caste-cost-display .cost-item.insufficient {
+  color: #e57373;
+}
+
+.caste-cost-display .no-production {
+  color: #555;
+}
+
+/* Production Queue Box */
+.production-queue-box {
+  background: #2a2a2a;
+  border-radius: 8px;
+  padding: 8px;
+  margin-top: 8px;
+}
+
+.production-queue-box .section-title {
+  margin-bottom: 6px;
+}
+
+.queue-list {
+  min-height: 180px;
+  max-height: 270px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #1a1a1a;
+  border-radius: 4px;
+  padding: 6px;
+}
+
+.queue-empty {
+  font-size: 11px;
+  color: #555;
+  text-align: center;
+  padding: 20px 8px;
+}
+
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #252525;
+  border-radius: 4px;
+}
+
+.queue-progress {
+  width: 50px;
+  height: 8px;
+  background: #333;
+  border-radius: 4px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.queue-progress-fill {
+  height: 100%;
+  background: linear-gradient(to right, #2196f3, #03a9f4);
+  border-radius: 4px;
+  transition: width 0.1s ease;
+}
+
+.queue-label {
+  font-size: 11px;
+  color: #aaa;
+  flex: 1;
+}
+
+.queue-percent {
+  font-size: 10px;
+  color: #666;
+  min-width: 32px;
+  text-align: right;
+}
+
+.queue-cancel {
+  width: 18px;
+  height: 18px;
+  border: none;
+  background: #c62828;
+  color: #fff;
+  border-radius: 3px;
+  cursor: pointer;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0;
+}
+
+.queue-cancel:hover {
+  background: #e53935;
+}
+
+/* Total consumption header */
+.total-consumption {
+  font-size: 11px;
+  color: #ff6b6b;
+  margin-top: 4px;
+}
+
+/* Passive ant info */
+.passive-info {
+  font-size: 12px;
+  color: #4fc3f7;
+  padding: 8px;
+  background: #2a3540;
+  border-radius: 6px;
+  border-left: 3px solid #4fc3f7;
+}
+
+/* Dormant queen state */
+.consumption-info .dormant {
+  color: #9e9e9e;
+  font-style: italic;
+}
