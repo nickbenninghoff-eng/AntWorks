@@ -386,7 +386,7 @@
   border: 2px solid #444;
   display: grid;
   grid-template-columns: 56px 1fr;
-  grid-template-rows: 1fr 1fr;
+  grid-template-rows: auto auto;
   cursor: pointer;
 }
 
@@ -446,18 +446,21 @@
   align-items: center;
   justify-content: space-between;
   border-bottom-right-radius: 18px;
+  min-height: 36px;
 }
 
 .building-card.style-6 .building-cost {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-width: 160px;
 }
 
 .building-card.style-6 .cost-item {
-  font-size: 12px;
+  font-size: 11px;
   color: #aaa;
   background: #2a2a2a;
-  padding: 4px 10px;
+  padding: 3px 8px;
   border-radius: 10px;
 }
 

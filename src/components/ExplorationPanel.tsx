@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useGameStore } from '../store/gameStore'
 import { AnyGameEvent } from '../types/events'
 import './ExplorationPanel.css'
@@ -111,59 +112,77 @@ function ScoutAssignment() {
 }
 
 export function ExplorationPanel() {
+  const [collapsed, setCollapsed] = useState(false)
   const eventSystem = useGameStore((state) => state.eventSystem)
   const scouts = useGameStore((state) => state.ants.scout)
 
   const recentEvents = eventSystem.recentEvents.slice(0, 5)
+  const scoutsExploring = eventSystem.scoutsExploring
+  const hasRecentThreat = recentEvents.some(e =>
+    e.type === 'threatWarning' || e.type === 'dangerEncountered'
+  )
 
   return (
-    <div className="exploration-panel">
-      <div className="panel-header">
+    <div className={`exploration-panel ${collapsed ? 'collapsed' : ''}`}>
+      <div className="panel-header" onClick={() => setCollapsed(!collapsed)}>
         <h3>The Unknown</h3>
-      </div>
-
-      <div className="exploration-intro">
-        {scouts.unlocked && scouts.count > 0 ? (
-          <p>
-            {eventSystem.scoutsExploring > 0
-              ? `${eventSystem.scoutsExploring} scout${eventSystem.scoutsExploring > 1 ? 's' : ''} venture into the darkness...`
-              : 'Your scouts await orders to explore.'}
-          </p>
-        ) : (
-          <p>The world beyond is vast and mysterious. Build a Scout Outpost to begin exploration.</p>
-        )}
-      </div>
-
-      <ScoutAssignment />
-
-      <div className="discoveries-section">
-        <div className="section-title">Recent Discoveries</div>
-        <div className="discoveries-list">
-          {recentEvents.length === 0 ? (
-            <div className="no-discoveries">
-              No discoveries yet. Send scouts to explore!
-            </div>
-          ) : (
-            recentEvents.map((event) => (
-              <RecentEvent key={event.id} event={event} />
-            ))
-          )}
-        </div>
-      </div>
-
-      {eventSystem.discoveredResources.length > 5 && (
-        <div className="discovered-resources">
-          <div className="section-title">Discovered Resources</div>
-          <div className="resource-tags">
-            {eventSystem.discoveredResources
-              .filter(r => !['crumbs', 'dirt', 'water', 'sand', 'grassFibers'].includes(r))
-              .map((resourceId) => (
-                <span key={resourceId} className="resource-tag">
-                  {resourceId}
-                </span>
-              ))}
+        {collapsed && (
+          <div className="collapsed-summary">
+            <span className="summary-stat">
+              {scoutsExploring > 0 ? `${scoutsExploring} exploring` : 'idle'}
+            </span>
+            {hasRecentThreat && <span className="summary-alert">⚠️</span>}
           </div>
-        </div>
+        )}
+        <span className="collapse-icon">{collapsed ? '▶' : '▼'}</span>
+      </div>
+
+      {!collapsed && (
+        <>
+          <div className="exploration-intro">
+            {scouts.unlocked && scouts.count > 0 ? (
+              <p>
+                {eventSystem.scoutsExploring > 0
+                  ? `${eventSystem.scoutsExploring} scout${eventSystem.scoutsExploring > 1 ? 's' : ''} venture into the darkness...`
+                  : 'Your scouts await orders to explore.'}
+              </p>
+            ) : (
+              <p>The world beyond is vast and mysterious. Build a Scout Outpost to begin exploration.</p>
+            )}
+          </div>
+
+          <ScoutAssignment />
+
+          <div className="discoveries-section">
+            <div className="section-title">Recent Discoveries</div>
+            <div className="discoveries-list">
+              {recentEvents.length === 0 ? (
+                <div className="no-discoveries">
+                  No discoveries yet. Send scouts to explore!
+                </div>
+              ) : (
+                recentEvents.map((event) => (
+                  <RecentEvent key={event.id} event={event} />
+                ))
+              )}
+            </div>
+          </div>
+
+          {eventSystem.discoveredResources.length > 5 && (
+            <div className="discovered-resources">
+              <div className="section-title">Discovered Resources</div>
+              <div className="resource-tags">
+                {eventSystem.discoveredResources
+                  .filter(r => !['crumbs', 'dirt', 'water', 'sand', 'grassFibers'].includes(r))
+                  .map((resourceId) => (
+                    <span key={resourceId} className="resource-tag">
+                      {resourceId}
+                    </span>
+                  ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   )

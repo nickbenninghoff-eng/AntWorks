@@ -1,6 +1,14 @@
 import { Application, Graphics, Container, Text, TextStyle } from 'pixi.js'
 import { ANT_SPEED, CLICK_PARTICLE_COUNT, CLICK_PARTICLE_LIFETIME } from './constants'
 import { AntId, BuildingId, WorkerAssignments } from '../types'
+import {
+  EnemyType,
+  EnemyInstance,
+  CorpseInstance,
+  ENEMY_VISUALS,
+  getEnemySpeed,
+  getCorpseValue
+} from '../types/enemies'
 
 type AntTask = 'crumbs' | 'dirt' | 'water' | 'sand' | 'idle'
 
@@ -69,7 +77,7 @@ const ANT_VISUALS: Record<AntId, {
     hasWings: true
   }
 }
-type AntState = 'traveling' | 'at_node' | 'working'
+type AntState = 'traveling' | 'at_node' | 'working' | 'surfaceExploring'
 
 interface Ant {
   x: number
@@ -87,6 +95,9 @@ interface Ant {
   path: string[]                // List of node IDs to follow
   pathIndex: number             // Current position in path
   edgeProgress: number          // Progress along current edge (0-1)
+  // Surface exploration (for scouts)
+  surfaceTargetX: number        // Target X position when exploring surface
+  surfaceExploreTime: number    // Time spent exploring before returning
 }
 
 interface ClickParticle {
@@ -165,6 +176,23 @@ export class ColonyRenderer {
   private particles: ClickParticle[] = []
   private chambers: Chamber[] = []
 
+  // World container for zoom/pan
+  private worldContainer: Container | null = null
+
+  // Zoom state
+  private currentZoom = 1.0
+  private minZoom = 0.4
+  private maxZoom = 1.5
+  private targetZoom = 1.0
+  private zoomSpeed = 0.1
+
+  // Pan state
+  private isPanning = false
+  private panStartX = 0
+  private panStartY = 0
+  private panStartPosX = 0
+  private panStartPosY = 0
+
   // Layers
   private backgroundLayer: Container | null = null
   private tunnelLayer: Graphics | null = null
@@ -173,6 +201,13 @@ export class ColonyRenderer {
   private particleLayer: Container | null = null
   private surfaceLayer: Container | null = null
   private moundGraphics: Graphics | null = null
+  private enemyLayer: Container | null = null
+  private corpseLayer: Container | null = null
+
+  // Enemy and corpse tracking
+  private enemies: EnemyInstance[] = []
+  private corpses: CorpseInstance[] = []
+  private activeRaidId: string | null = null
 
   private initialized = false
   private width = 0
@@ -185,8 +220,6 @@ export class ColonyRenderer {
     water: 0,
     sand: 0,
     grassFibers: 0,
-    resinDrops: 0,
-    shedSkin: 0,
     idle: 0
   }
 
@@ -240,6 +273,10 @@ export class ColonyRenderer {
 
     container.appendChild(this.app.canvas)
 
+    // Create world container for zoom/pan
+    this.worldContainer = new Container()
+    this.app.stage.addChild(this.worldContainer)
+
     // Create layers in order (back to front)
     this.backgroundLayer = new Container()
     this.tunnelLayer = new Graphics()
@@ -247,13 +284,22 @@ export class ColonyRenderer {
     this.antLayer = new Container()
     this.particleLayer = new Container()
     this.surfaceLayer = new Container()
+    this.corpseLayer = new Container()   // Dead enemies on surface
+    this.enemyLayer = new Container()    // Active enemies
 
-    this.app.stage.addChild(this.backgroundLayer)
-    this.app.stage.addChild(this.tunnelLayer)
-    this.app.stage.addChild(this.chamberLayer)
-    this.app.stage.addChild(this.antLayer)
-    this.app.stage.addChild(this.particleLayer)
-    this.app.stage.addChild(this.surfaceLayer)
+    // Add all layers to world container (for zoom)
+    this.worldContainer.addChild(this.backgroundLayer)
+    this.worldContainer.addChild(this.tunnelLayer)
+    this.worldContainer.addChild(this.chamberLayer)
+    this.worldContainer.addChild(this.antLayer)
+    this.worldContainer.addChild(this.particleLayer)
+    this.worldContainer.addChild(this.surfaceLayer)
+    this.worldContainer.addChild(this.corpseLayer)  // Corpses above surface, below enemies
+    this.worldContainer.addChild(this.enemyLayer)   // Enemies on top
+
+    // Set pivot to center for zoom
+    this.worldContainer.pivot.set(width / 2, height / 2)
+    this.worldContainer.position.set(width / 2, height / 2)
 
     // Draw the colony
     this.drawBackground()
@@ -299,38 +345,45 @@ export class ColonyRenderer {
 
     const bg = new Graphics()
 
-    // Sky gradient (top portion)
+    // Calculate extended bounds for zoom out (minZoom = 0.4, so need ~2.5x size)
+    const padding = Math.max(this.width, this.height)  // Extra padding for zoom
+    const extendedWidth = this.width + padding * 2
+    const extendedHeight = this.height + padding * 2
+    const offsetX = -padding
+    const offsetY = -padding
+
+    // Sky gradient (top portion) - extend above and to sides
     const skyHeight = 60
-    bg.rect(0, 0, this.width, skyHeight)
+    bg.rect(offsetX, offsetY, extendedWidth, skyHeight + padding)
     bg.fill(0x87CEEB)
 
-    // Underground gradient layers
+    // Underground gradient layers - extend to sides and below
     const groundStart = skyHeight
     const layers = [
       { y: groundStart, height: 30, color: 0x8B4513 },      // Topsoil - brown
       { y: groundStart + 30, height: 40, color: 0x6B3510 }, // Darker soil
       { y: groundStart + 70, height: 60, color: 0x5D4037 }, // Clay layer
-      { y: groundStart + 130, height: this.height - groundStart - 130, color: 0x4E342E }, // Deep earth
+      { y: groundStart + 130, height: extendedHeight, color: 0x4E342E }, // Deep earth (extends to bottom)
     ]
 
     for (const layer of layers) {
-      bg.rect(0, layer.y, this.width, layer.height)
+      bg.rect(offsetX, layer.y, extendedWidth, layer.height)
       bg.fill(layer.color)
     }
 
-    // Add some rock textures
-    for (let i = 0; i < 20; i++) {
-      const x = Math.random() * this.width
-      const y = 100 + Math.random() * (this.height - 120)
+    // Add some rock textures - spread across extended area
+    for (let i = 0; i < 40; i++) {
+      const x = offsetX + Math.random() * extendedWidth
+      const y = 100 + Math.random() * (extendedHeight - 120)
       const size = 3 + Math.random() * 8
       bg.circle(x, y, size)
       bg.fill(0x3E2723)
     }
 
-    // Add some lighter dirt patches
-    for (let i = 0; i < 15; i++) {
-      const x = Math.random() * this.width
-      const y = 80 + Math.random() * (this.height - 100)
+    // Add some lighter dirt patches - spread across extended area
+    for (let i = 0; i < 30; i++) {
+      const x = offsetX + Math.random() * extendedWidth
+      const y = 80 + Math.random() * (extendedHeight - 100)
       const size = 5 + Math.random() * 12
       bg.circle(x, y, size)
       bg.fill(0x795548)
@@ -344,13 +397,18 @@ export class ColonyRenderer {
 
     const surface = new Graphics()
 
-    // Grass line
+    // Calculate extended bounds for zoom out (same as background)
+    const padding = Math.max(this.width, this.height)
+    const extendedWidth = this.width + padding * 2
+    const offsetX = -padding
+
+    // Grass line - extended for zoom
     const grassY = 55
-    surface.rect(0, grassY, this.width, 8)
+    surface.rect(offsetX, grassY, extendedWidth, 8)
     surface.fill(0x4CAF50)
 
-    // Grass blades
-    for (let x = 0; x < this.width; x += 4) {
+    // Grass blades - extended for zoom
+    for (let x = offsetX; x < offsetX + extendedWidth; x += 4) {
       const height = 5 + Math.random() * 10
       const lean = (Math.random() - 0.5) * 4
 
@@ -359,10 +417,10 @@ export class ColonyRenderer {
       surface.stroke({ width: 2, color: 0x388E3C })
     }
 
-    // Add some flowers
+    // Add some flowers - spread across extended area
     const flowerColors = [0xFF5722, 0xFFEB3B, 0xE91E63, 0x9C27B0]
-    for (let i = 0; i < 8; i++) {
-      const x = 30 + Math.random() * (this.width - 60)
+    for (let i = 0; i < 24; i++) {  // More flowers for extended area
+      const x = offsetX + 30 + Math.random() * (extendedWidth - 60)
       const y = grassY - 8 - Math.random() * 8
       const color = flowerColors[Math.floor(Math.random() * flowerColors.length)]
 
@@ -733,7 +791,30 @@ export class ColonyRenderer {
         continue  // Try again
       }
 
-      // Valid position found - create the new junction node
+      // Valid position found - check if we should connect to an existing node instead
+      // 10% chance to create a tunnel that connects two existing nodes
+      const connectToExisting = this.seededRandom() < 0.10
+      let targetNode: TunnelNode | null = null
+
+      if (connectToExisting) {
+        // Find a nearby existing node that:
+        // 1. Is not the parent node
+        // 2. Has available connections
+        // 3. Is within reasonable distance
+        // 4. Connecting to it wouldn't intersect other tunnels
+        targetNode = this.findConnectableNode(parentNode, endX, endY)
+      }
+
+      if (targetNode) {
+        // Connect to existing node instead of creating a new one
+        if (!this.wouldIntersectExistingTunnels(parentNode.x, parentNode.y, targetNode.x, targetNode.y, [parentNode.id, targetNode.id])) {
+          this.createEdge(parentNode, targetNode)
+          this.pendingDirtStorageBonus += tunnelConfig.dirtStorage
+          return true
+        }
+      }
+
+      // Create new junction node (normal case)
       const newNode = this.createNode(endX, endY, 'junction')
       this.createEdge(parentNode, newNode)
 
@@ -747,6 +828,49 @@ export class ColonyRenderer {
     }
 
     return false  // Could not find valid position
+  }
+
+  // Find an existing node that could be connected to from a parent node
+  private findConnectableNode(parentNode: TunnelNode, targetX: number, targetY: number): TunnelNode | null {
+    const maxConnectDistance = 150  // Maximum distance for connection
+    const minConnectDistance = 50   // Minimum distance to avoid tiny tunnels
+
+    let bestNode: TunnelNode | null = null
+    let bestDistance = Infinity
+
+    for (const node of this.tunnelNodes.values()) {
+      // Skip the parent node
+      if (node.id === parentNode.id) continue
+
+      // Skip if already connected to parent
+      if (parentNode.connections.includes(node.id)) continue
+
+      // Skip if no available connections
+      if (node.connections.length >= node.maxConnections) continue
+
+      // Skip surface node
+      if (node.type === 'surface') continue
+
+      // Calculate distance from parent to this node
+      const dx = node.x - parentNode.x
+      const dy = node.y - parentNode.y
+      const dist = Math.sqrt(dx * dx + dy * dy)
+
+      // Check distance constraints
+      if (dist < minConnectDistance || dist > maxConnectDistance) continue
+
+      // Prefer nodes closer to the original target position
+      const distToTarget = Math.sqrt(
+        Math.pow(node.x - targetX, 2) + Math.pow(node.y - targetY, 2)
+      )
+
+      if (distToTarget < bestDistance) {
+        bestDistance = distToTarget
+        bestNode = node
+      }
+    }
+
+    return bestNode
   }
 
   private drawTunnels(): void {
@@ -1674,6 +1798,330 @@ export class ColonyRenderer {
     return container
   }
 
+  // ==================== ENEMY GRAPHICS ====================
+
+  private createEnemyGraphics(type: EnemyType): Container {
+    const container = new Container()
+    const visuals = ENEMY_VISUALS[type]
+    const body = new Graphics()
+
+    switch (type) {
+      case 'rivalAnt':
+        this.drawRivalAnt(body, visuals)
+        break
+      case 'beetle':
+        this.drawBeetle(body, visuals)
+        break
+      case 'grasshopper':
+        this.drawGrasshopper(body, visuals)
+        break
+      case 'spider':
+        this.drawSpider(body, visuals)
+        break
+    }
+
+    container.addChild(body)
+    container.scale.set(visuals.scale)
+    return container
+  }
+
+  private drawRivalAnt(g: Graphics, visuals: typeof ENEMY_VISUALS.rivalAnt): void {
+    // Abdomen (larger, more menacing)
+    g.ellipse(8, 0, 7, 5)
+    g.fill(visuals.primaryColor)
+
+    // Thorax
+    g.ellipse(0, 0, 4, 3)
+    g.fill(visuals.secondaryColor)
+
+    // Head with larger mandibles (aggressive)
+    g.ellipse(-8, 0, 5, 4)
+    g.fill(visuals.primaryColor)
+
+    // Large mandibles (crossed for aggression)
+    g.moveTo(-12, -3)
+    g.lineTo(-18, -1)
+    g.lineTo(-15, 1)
+    g.stroke({ width: 2, color: visuals.secondaryColor })
+    g.moveTo(-12, 3)
+    g.lineTo(-18, 1)
+    g.lineTo(-15, -1)
+    g.stroke({ width: 2, color: visuals.secondaryColor })
+
+    // Hostile yellow eyes (larger)
+    g.circle(-10, -2, 1.5)
+    g.circle(-10, 2, 1.5)
+    g.fill(visuals.eyeColor)
+
+    // Antennae (more aggressive angle)
+    g.moveTo(-11, -3)
+    g.lineTo(-16, -8)
+    g.moveTo(-11, 3)
+    g.lineTo(-16, 8)
+    g.stroke({ width: 1, color: visuals.secondaryColor })
+
+    // Legs (6) - slightly longer
+    for (const lx of [-3, 0, 3]) {
+      g.moveTo(lx, -3)
+      g.lineTo(lx - 2, -8)
+      g.lineTo(lx - 5, -10)
+      g.moveTo(lx, 3)
+      g.lineTo(lx - 2, 8)
+      g.lineTo(lx - 5, 10)
+      g.stroke({ width: 1.5, color: visuals.secondaryColor })
+    }
+  }
+
+  private drawBeetle(g: Graphics, visuals: typeof ENEMY_VISUALS.beetle): void {
+    // Armored shell (elytra) - main body, large oval
+    g.ellipse(6, 0, 14, 10)
+    g.fill(visuals.primaryColor)
+
+    // Shell shine/highlight
+    g.ellipse(2, -3, 6, 3)
+    g.fill({ color: 0x4A2A1A, alpha: 0.5 })
+
+    // Shell line down center
+    g.moveTo(-6, 0)
+    g.lineTo(18, 0)
+    g.stroke({ width: 2, color: visuals.secondaryColor })
+
+    // Head (tucked under shell)
+    g.ellipse(-12, 0, 6, 5)
+    g.fill(visuals.secondaryColor)
+
+    // Large mandibles (pincer-like)
+    g.moveTo(-17, -4)
+    g.lineTo(-26, -2)
+    g.lineTo(-22, 0)
+    g.stroke({ width: 4, color: 0x1A0D08 })
+    g.moveTo(-17, 4)
+    g.lineTo(-26, 2)
+    g.lineTo(-22, 0)
+    g.stroke({ width: 4, color: 0x1A0D08 })
+
+    // Small eyes
+    g.circle(-14, -3, 1.5)
+    g.circle(-14, 3, 1.5)
+    g.fill(visuals.eyeColor)
+
+    // Short antennae
+    g.moveTo(-16, -4)
+    g.lineTo(-20, -8)
+    g.moveTo(-16, 4)
+    g.lineTo(-20, 8)
+    g.stroke({ width: 1.5, color: visuals.secondaryColor })
+
+    // Chunky legs (6)
+    for (const lx of [-4, 4, 10]) {
+      g.moveTo(lx, -9)
+      g.lineTo(lx - 2, -16)
+      g.lineTo(lx - 5, -18)
+      g.moveTo(lx, 9)
+      g.lineTo(lx - 2, 16)
+      g.lineTo(lx - 5, 18)
+      g.stroke({ width: 3, color: visuals.secondaryColor })
+    }
+  }
+
+  private drawGrasshopper(g: Graphics, visuals: typeof ENEMY_VISUALS.grasshopper): void {
+    // Long abdomen
+    g.ellipse(12, 0, 16, 6)
+    g.fill(visuals.primaryColor)
+
+    // Abdomen segments
+    for (let i = 0; i < 4; i++) {
+      g.moveTo(4 + i * 6, -5)
+      g.lineTo(4 + i * 6, 5)
+      g.stroke({ width: 1, color: visuals.secondaryColor, alpha: 0.5 })
+    }
+
+    // Thorax
+    g.ellipse(-6, 0, 7, 6)
+    g.fill(visuals.secondaryColor)
+
+    // Head (angled forward/up)
+    g.ellipse(-16, -3, 6, 5)
+    g.fill(visuals.primaryColor)
+
+    // Large compound eyes
+    g.circle(-18, -6, 3)
+    g.circle(-14, -2, 2.5)
+    g.fill(visuals.eyeColor)
+
+    // Long antennae
+    g.moveTo(-20, -6)
+    g.lineTo(-35, -15)
+    g.stroke({ width: 1, color: visuals.secondaryColor })
+
+    // Folded wings
+    g.moveTo(-2, -5)
+    g.lineTo(24, -7)
+    g.lineTo(26, -5)
+    g.lineTo(24, -4)
+    g.lineTo(-2, -4)
+    g.closePath()
+    g.fill({ color: visuals.secondaryColor, alpha: 0.4 })
+
+    // Large powerful hind legs (distinctive grasshopper feature)
+    // Femur (thick upper leg)
+    g.moveTo(8, -6)
+    g.lineTo(16, -18)
+    g.stroke({ width: 5, color: visuals.primaryColor })
+    // Tibia (thin lower leg)
+    g.moveTo(16, -18)
+    g.lineTo(24, -8)
+    g.stroke({ width: 3, color: visuals.secondaryColor })
+    // Tarsus (foot)
+    g.moveTo(24, -8)
+    g.lineTo(28, -5)
+    g.stroke({ width: 2, color: visuals.secondaryColor })
+
+    // Other hind leg
+    g.moveTo(8, 6)
+    g.lineTo(16, 18)
+    g.stroke({ width: 5, color: visuals.primaryColor })
+    g.moveTo(16, 18)
+    g.lineTo(24, 8)
+    g.stroke({ width: 3, color: visuals.secondaryColor })
+    g.moveTo(24, 8)
+    g.lineTo(28, 5)
+    g.stroke({ width: 2, color: visuals.secondaryColor })
+
+    // Front and middle legs (smaller)
+    for (const lx of [-10, -4]) {
+      g.moveTo(lx, -6)
+      g.lineTo(lx - 3, -12)
+      g.lineTo(lx - 6, -14)
+      g.moveTo(lx, 6)
+      g.lineTo(lx - 3, 12)
+      g.lineTo(lx - 6, 14)
+      g.stroke({ width: 2, color: visuals.secondaryColor })
+    }
+  }
+
+  private drawSpider(g: Graphics, visuals: typeof ENEMY_VISUALS.spider): void {
+    // Large bulbous abdomen
+    g.ellipse(14, 0, 12, 10)
+    g.fill(visuals.primaryColor)
+
+    // Abdomen markings (optional pattern)
+    g.ellipse(10, 0, 4, 3)
+    g.fill({ color: 0x4A4A4A, alpha: 0.3 })
+
+    // Cephalothorax (head+thorax fused)
+    g.ellipse(-6, 0, 10, 8)
+    g.fill(visuals.secondaryColor)
+
+    // Multiple eyes (8 in characteristic spider pattern)
+    // Main eyes (larger, front-facing)
+    g.circle(-12, -3, 2)
+    g.circle(-12, 3, 2)
+    g.fill(visuals.eyeColor)
+    // Secondary eyes (smaller, around head)
+    g.circle(-10, -6, 1.2)
+    g.circle(-10, 6, 1.2)
+    g.circle(-14, -5, 1)
+    g.circle(-14, 5, 1)
+    g.circle(-13, 0, 1)
+    g.circle(-11, 0, 0.8)
+    g.fill(visuals.eyeColor)
+
+    // Fangs (chelicerae) - menacing
+    g.moveTo(-15, -3)
+    g.lineTo(-20, -1)
+    g.lineTo(-18, 2)
+    g.stroke({ width: 3, color: 0x000000 })
+    g.moveTo(-15, 3)
+    g.lineTo(-20, 1)
+    g.lineTo(-18, -2)
+    g.stroke({ width: 3, color: 0x000000 })
+
+    // 8 legs (4 pairs) - characteristic spider spread
+    const legConfigs = [
+      { startX: -8, startY: -7, angle: -25, length: 22 },
+      { startX: -4, startY: -7, angle: -50, length: 26 },
+      { startX: 0, startY: -7, angle: -70, length: 24 },
+      { startX: 4, startY: -7, angle: -85, length: 20 },
+    ]
+
+    for (const leg of legConfigs) {
+      const rad = (leg.angle * Math.PI) / 180
+      // First segment (coxa + femur)
+      const midX = leg.startX + Math.cos(rad) * leg.length * 0.5
+      const midY = leg.startY + Math.sin(rad) * leg.length * 0.5 - 4
+      // Second segment (tibia + tarsus)
+      const endX = leg.startX + Math.cos(rad) * leg.length
+      const endY = leg.startY + Math.sin(rad) * leg.length + 2
+
+      // Top leg
+      g.moveTo(leg.startX, leg.startY)
+      g.lineTo(midX, midY)
+      g.lineTo(endX, endY)
+      g.stroke({ width: 2.5, color: visuals.primaryColor })
+
+      // Bottom leg (mirrored)
+      g.moveTo(leg.startX, -leg.startY)
+      g.lineTo(midX, -midY)
+      g.lineTo(endX, -endY)
+      g.stroke({ width: 2.5, color: visuals.primaryColor })
+    }
+  }
+
+  // Create desaturated corpse graphics
+  private createCorpseGraphics(type: EnemyType): Container {
+    const container = new Container()
+    const visuals = ENEMY_VISUALS[type]
+
+    // Desaturate colors for dead appearance
+    const deadPrimary = this.desaturateColor(visuals.primaryColor, 0.6)
+    const deadSecondary = this.desaturateColor(visuals.secondaryColor, 0.6)
+
+    const deadVisuals = {
+      ...visuals,
+      primaryColor: deadPrimary,
+      secondaryColor: deadSecondary,
+      eyeColor: 0x333333  // Dead gray eyes
+    }
+
+    const body = new Graphics()
+
+    switch (type) {
+      case 'rivalAnt':
+        this.drawRivalAnt(body, deadVisuals as typeof ENEMY_VISUALS.rivalAnt)
+        break
+      case 'beetle':
+        this.drawBeetle(body, deadVisuals as typeof ENEMY_VISUALS.beetle)
+        break
+      case 'grasshopper':
+        this.drawGrasshopper(body, deadVisuals as typeof ENEMY_VISUALS.grasshopper)
+        break
+      case 'spider':
+        this.drawSpider(body, deadVisuals as typeof ENEMY_VISUALS.spider)
+        break
+    }
+
+    container.addChild(body)
+    container.scale.set(visuals.scale)
+    container.alpha = 0.8  // Slightly faded
+    return container
+  }
+
+  // Desaturate a color by blending with gray
+  private desaturateColor(color: number, amount: number): number {
+    const r = (color >> 16) & 0xFF
+    const g = (color >> 8) & 0xFF
+    const b = color & 0xFF
+
+    const gray = Math.floor((r + g + b) / 3)
+
+    const newR = Math.floor(r + (gray - r) * amount)
+    const newG = Math.floor(g + (gray - g) * amount)
+    const newB = Math.floor(b + (gray - b) * amount)
+
+    return (newR << 16) | (newG << 8) | newB
+  }
+
   updateAnts(antCounts: Partial<Record<AntId, number>>): void {
     if (!this.initialized || !this.antLayer) return
 
@@ -1747,7 +2195,9 @@ export class ColonyRenderer {
       targetNodeId: null,
       path: [],
       pathIndex: 0,
-      edgeProgress: 0
+      edgeProgress: 0,
+      surfaceTargetX: 0,
+      surfaceExploreTime: 0
     })
   }
 
@@ -1944,17 +2394,16 @@ export class ColonyRenderer {
       }
 
       case 'scout': {
-        // Scouts primarily stay outside exploring the surface area
+        // Scouts primarily explore the surface area, skittering around
         const surface = this.getSurfaceNode()
 
-        // If at surface, stay at surface (scouts patrol outside)
+        // If at surface, either explore the surface or go back to report
         if (currentNode?.type === 'surface') {
-          // Scouts stay at surface, occasionally null to trigger longer wait
-          // This simulates them exploring the outside world
+          // 85% chance to explore surface, 15% chance to return underground to report
           if (Math.random() < 0.85) {
-            return null  // Stay at surface and "explore" (longer wait time)
+            return null  // Signal to enter surface exploration mode
           }
-          // Rarely go back to report (15% chance)
+          // Go back to report to queen
           return this.getQueenNode()
         }
 
@@ -2288,12 +2737,142 @@ export class ColonyRenderer {
     }
   }
 
-  handleClick(x: number, y: number): void {
-    if (!this.initialized) return
+  handleClick(x: number, y: number): { harvestedCorpse: boolean; resourceValue: number } {
+    if (!this.initialized) return { harvestedCorpse: false, resourceValue: 0 }
 
-    for (let i = 0; i < CLICK_PARTICLE_COUNT; i++) {
-      this.createParticle(x, y)
+    // Convert screen coordinates to world coordinates (accounting for zoom)
+    const worldCoords = this.screenToWorld(x, y)
+
+    // Check if click is on a corpse - harvest it entirely on click
+    const clickedCorpse = this.getClickedCorpse(worldCoords.x, worldCoords.y)
+    if (clickedCorpse) {
+      const resourceValue = clickedCorpse.remainingValue
+      this.removeCorpse(clickedCorpse)
+
+      // Create extra particles at corpse location to show harvest
+      for (let i = 0; i < 8; i++) {
+        this.createParticle(clickedCorpse.x, clickedCorpse.y)
+      }
+
+      return { harvestedCorpse: true, resourceValue }
     }
+
+    // Normal click particles (in world coordinates)
+    for (let i = 0; i < CLICK_PARTICLE_COUNT; i++) {
+      this.createParticle(worldCoords.x, worldCoords.y)
+    }
+
+    return { harvestedCorpse: false, resourceValue: 0 }
+  }
+
+  // Convert screen coordinates to world coordinates (accounting for zoom/pan)
+  private screenToWorld(screenX: number, screenY: number): { x: number; y: number } {
+    if (!this.worldContainer) {
+      return { x: screenX, y: screenY }
+    }
+
+    // Account for world container position, pivot, and scale
+    const pivotX = this.worldContainer.pivot.x
+    const pivotY = this.worldContainer.pivot.y
+    const posX = this.worldContainer.position.x
+    const posY = this.worldContainer.position.y
+    const scale = this.currentZoom
+
+    const worldX = (screenX - posX) / scale + pivotX
+    const worldY = (screenY - posY) / scale + pivotY
+
+    return { x: worldX, y: worldY }
+  }
+
+  // Zoom methods
+  zoom(delta: number, centerX?: number, centerY?: number): void {
+    const oldZoom = this.targetZoom
+    this.targetZoom = Math.max(this.minZoom, Math.min(this.maxZoom, this.targetZoom + delta))
+
+    // If center point provided, adjust position to zoom toward that point
+    if (this.worldContainer && centerX !== undefined && centerY !== undefined) {
+      const pivotX = this.worldContainer.pivot.x
+      const pivotY = this.worldContainer.pivot.y
+
+      // Calculate world position under cursor at old zoom
+      const worldX = (centerX - this.worldContainer.position.x) / oldZoom + pivotX
+      const worldY = (centerY - this.worldContainer.position.y) / oldZoom + pivotY
+
+      // Adjust position to keep the point under cursor stationary at new zoom
+      const newPosX = centerX - (worldX - pivotX) * this.targetZoom
+      const newPosY = centerY - (worldY - pivotY) * this.targetZoom
+
+      this.worldContainer.position.set(newPosX, newPosY)
+    }
+  }
+
+  setZoom(zoomLevel: number): void {
+    this.targetZoom = Math.max(this.minZoom, Math.min(this.maxZoom, zoomLevel))
+  }
+
+  getZoom(): number {
+    return this.currentZoom
+  }
+
+  getMinZoom(): number {
+    return this.minZoom
+  }
+
+  getMaxZoom(): number {
+    return this.maxZoom
+  }
+
+  // Pan methods
+  startPan(screenX: number, screenY: number): void {
+    if (!this.worldContainer) return
+    this.isPanning = true
+    this.panStartX = screenX
+    this.panStartY = screenY
+    this.panStartPosX = this.worldContainer.position.x
+    this.panStartPosY = this.worldContainer.position.y
+  }
+
+  updatePan(screenX: number, screenY: number): void {
+    if (!this.isPanning || !this.worldContainer) return
+
+    const deltaX = screenX - this.panStartX
+    const deltaY = screenY - this.panStartY
+
+    this.worldContainer.position.set(
+      this.panStartPosX + deltaX,
+      this.panStartPosY + deltaY
+    )
+  }
+
+  endPan(): void {
+    this.isPanning = false
+  }
+
+  getIsPanning(): boolean {
+    return this.isPanning
+  }
+
+  // Reset pan to center
+  resetPan(): void {
+    if (!this.worldContainer) return
+    this.worldContainer.position.set(this.width / 2, this.height / 2)
+  }
+
+  // Check if a click position is on a corpse
+  private getClickedCorpse(x: number, y: number): CorpseInstance | null {
+    // Check corpses from front to back (last added = most visible)
+    for (let i = this.corpses.length - 1; i >= 0; i--) {
+      const corpse = this.corpses[i]
+      const hitRadius = 25 * corpse.scale  // Hit area based on corpse size
+      const dx = x - corpse.x
+      const dy = y - corpse.y
+      const distance = Math.sqrt(dx * dx + dy * dy)
+
+      if (distance <= hitRadius) {
+        return corpse
+      }
+    }
+    return null
   }
 
   private createParticle(x: number, y: number): void {
@@ -2365,6 +2944,116 @@ export class ColonyRenderer {
     }
   }
 
+  // Start surface exploration for scouts
+  private startSurfaceExploration(ant: Ant): void {
+    const surfaceNode = this.getSurfaceNode()
+    if (!surfaceNode) return
+
+    // Scouts walk on the grass line (Y=55) rather than at the tunnel entrance
+    const grassY = 55
+
+    // Define exploration bounds (left and right of the mound entrance)
+    const moundCenterX = this.width / 2
+    const exploreMinX = 40  // Left boundary
+    const exploreMaxX = this.width - 40  // Right boundary
+
+    // Pick a random target X position on the surface
+    // Bias slightly toward areas away from center (exploring outward)
+    let targetX: number
+    if (ant.x < moundCenterX) {
+      // On left side, tend to go further left
+      targetX = exploreMinX + Math.random() * (moundCenterX - exploreMinX)
+    } else {
+      // On right side, tend to go further right
+      targetX = moundCenterX + Math.random() * (exploreMaxX - moundCenterX)
+    }
+
+    // Sometimes cross to the other side (30% chance)
+    if (Math.random() < 0.3) {
+      if (targetX < moundCenterX) {
+        targetX = moundCenterX + Math.random() * (exploreMaxX - moundCenterX)
+      } else {
+        targetX = exploreMinX + Math.random() * (moundCenterX - exploreMinX)
+      }
+    }
+
+    ant.surfaceTargetX = targetX
+    ant.surfaceExploreTime = 4.0 + Math.random() * 6.0  // 4-10 seconds of exploration
+    ant.state = 'surfaceExploring'
+    ant.y = grassY  // Walk on grass line
+  }
+
+  // Handle scout exploring the surface
+  private handleSurfaceExploring(ant: Ant, deltaSeconds: number): void {
+    const surfaceNode = this.getSurfaceNode()
+    if (!surfaceNode) {
+      ant.state = 'at_node'
+      return
+    }
+
+    // Scouts walk on the grass line
+    const grassY = 55
+
+    // Decrease exploration time
+    ant.surfaceExploreTime -= deltaSeconds
+
+    // Check if done exploring
+    if (ant.surfaceExploreTime <= 0) {
+      // Return to the surface node position (back to tunnel entrance)
+      ant.x = surfaceNode.x
+      ant.y = surfaceNode.y
+      ant.container.position.set(ant.x, ant.y)
+      ant.state = 'at_node'
+      return
+    }
+
+    // Move toward target X
+    const dx = ant.surfaceTargetX - ant.x
+    const distance = Math.abs(dx)
+
+    // Scout speed on surface (faster than underground, they're scurrying)
+    const scoutSurfaceSpeed = ANT_SPEED * 1.3
+
+    if (distance < 5) {
+      // Reached target, pick a new one
+      const moundCenterX = this.width / 2
+      const exploreMinX = 40
+      const exploreMaxX = this.width - 40
+
+      // Ping-pong exploration pattern
+      if (ant.x < moundCenterX) {
+        ant.surfaceTargetX = moundCenterX + Math.random() * (exploreMaxX - moundCenterX - 40)
+      } else {
+        ant.surfaceTargetX = exploreMinX + Math.random() * (moundCenterX - exploreMinX - 40)
+      }
+    } else {
+      // Move toward target
+      const moveDir = dx > 0 ? 1 : -1
+      const moveAmount = Math.min(distance, scoutSurfaceSpeed * deltaSeconds)
+      ant.x += moveDir * moveAmount
+      ant.direction = moveDir
+    }
+
+    // Keep on grass level
+    ant.y = grassY
+
+    // Update visual position
+    ant.container.position.set(ant.x, ant.y)
+
+    // Animate legs with more active movement
+    ant.legPhase += deltaSeconds * 20  // Faster leg animation when scurrying
+
+    // Set rotation based on direction (facing direction of travel)
+    // Ant faces left by default, so add PI when going right
+    const moveAngle = ant.direction > 0 ? 0 : Math.PI
+    const legWobble = Math.sin(ant.legPhase) * 0.08  // More wobble for scurrying
+    ant.container.rotation = moveAngle + legWobble
+
+    // Apply correct scale
+    const scale = ANT_VISUALS[ant.antType].scale
+    ant.container.scale.set(scale, scale)
+  }
+
   // Handle ant at a node - decide where to go next
   private handleAntAtNode(ant: Ant): void {
     // If we have a path and haven't finished it, continue
@@ -2381,7 +3070,14 @@ export class ColonyRenderer {
     const targetNode = this.getDestinationForAntType(ant)
 
     // If no target (e.g., queen staying put), wait at current location
+    // Special case: scouts at surface enter surface exploration mode
     if (!targetNode || !ant.currentNodeId) {
+      const currentNode = ant.currentNodeId ? this.tunnelNodes.get(ant.currentNodeId) : null
+      if (ant.antType === 'scout' && currentNode?.type === 'surface') {
+        // Scout at surface - enter surface exploration mode
+        this.startSurfaceExploration(ant)
+        return
+      }
       ant.waitTime = this.getWaitTimeForAntType(ant)
       return
     }
@@ -2485,6 +3181,12 @@ export class ColonyRenderer {
   private update(deltaMs: number): void {
     const deltaSeconds = deltaMs / 1000
 
+    // Smooth zoom interpolation
+    if (this.worldContainer && Math.abs(this.currentZoom - this.targetZoom) > 0.001) {
+      this.currentZoom += (this.targetZoom - this.currentZoom) * this.zoomSpeed
+      this.worldContainer.scale.set(this.currentZoom)
+    }
+
     // Update ants - they now follow tunnel paths
     for (const ant of this.ants) {
       // Handle waiting
@@ -2507,6 +3209,11 @@ export class ColonyRenderer {
         case 'working':
           // Working at destination - switch back to at_node to pick next destination
           ant.state = 'at_node'
+          break
+
+        case 'surfaceExploring':
+          // Scout exploring the surface
+          this.handleSurfaceExploring(ant, deltaSeconds)
           break
       }
     }
@@ -2532,6 +3239,9 @@ export class ColonyRenderer {
         this.particles.splice(i, 1)
       }
     }
+
+    // Update enemies
+    this.updateEnemies(deltaSeconds)
   }
 
   resize(width: number, height: number): void {
@@ -2610,8 +3320,6 @@ export class ColonyRenderer {
       water: 0,
       sand: 0,
       grassFibers: 0,
-      resinDrops: 0,
-      shedSkin: 0,
       idle: 0
     }
 
@@ -2649,5 +3357,292 @@ export class ColonyRenderer {
     const bonus = this.pendingDirtStorageBonus
     this.pendingDirtStorageBonus = 0
     return bonus
+  }
+
+  // ==================== ENEMY SYSTEM ====================
+
+  // Spawn enemies when a raid is created
+  spawnRaidEnemies(raidId: string, strength: number, enemyType: EnemyType, enemyCount: number): void {
+    if (!this.initialized || !this.enemyLayer) return
+
+    // Don't spawn if already handling this raid
+    if (this.activeRaidId === raidId) return
+    this.activeRaidId = raidId
+
+    for (let i = 0; i < enemyCount; i++) {
+      // Spawn off-screen on left or right
+      const side = Math.random() > 0.5 ? 1 : -1
+      const startX = side > 0 ? this.width + 50 + i * 40 : -50 - i * 40
+      const grassY = 55
+
+      const container = this.createEnemyGraphics(enemyType)
+      container.position.set(startX, grassY)
+      // Face toward the mound
+      container.rotation = side > 0 ? Math.PI : 0
+      this.enemyLayer.addChild(container)
+
+      const enemy: EnemyInstance = {
+        id: `enemy_${raidId}_${i}`,
+        type: enemyType,
+        x: startX,
+        y: grassY,
+        container,
+        state: 'approaching',
+        direction: -side,  // Face toward mound
+        legPhase: Math.random() * Math.PI * 2,
+        targetX: this.width / 2,  // Mound center
+        targetY: grassY,
+        speed: getEnemySpeed(enemyType),
+        attackPhase: 0,
+        deathProgress: 0,
+        corpseValue: getCorpseValue(enemyType, strength)
+      }
+
+      this.enemies.push(enemy)
+    }
+  }
+
+  // Main enemy update loop
+  private updateEnemies(deltaSeconds: number): void {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const enemy = this.enemies[i]
+
+      switch (enemy.state) {
+        case 'approaching':
+          this.updateEnemyApproaching(enemy, deltaSeconds)
+          break
+        case 'fighting':
+          this.updateEnemyFighting(enemy, deltaSeconds)
+          break
+        case 'dying':
+          this.updateEnemyDying(enemy, deltaSeconds)
+          break
+        case 'retreating':
+          this.updateEnemyRetreating(enemy, deltaSeconds)
+          break
+        case 'dead':
+          // Handled by corpse system, remove from enemies array
+          this.enemies.splice(i, 1)
+          break
+        case 'gone':
+          // Remove from scene
+          this.removeEnemy(enemy)
+          this.enemies.splice(i, 1)
+          break
+      }
+    }
+  }
+
+  private updateEnemyApproaching(enemy: EnemyInstance, delta: number): void {
+    const dx = enemy.targetX - enemy.x
+    const distance = Math.abs(dx)
+
+    // Stop near the mound
+    if (distance < 50) {
+      // Close enough - wait for combat resolution
+      // Just do idle animation
+      enemy.legPhase += delta * 3
+      const wobble = Math.sin(enemy.legPhase) * 0.03
+      enemy.container.rotation = (enemy.direction > 0 ? 0 : Math.PI) + wobble
+      return
+    }
+
+    // Move toward mound
+    const moveDir = dx > 0 ? 1 : -1
+    const moveAmount = Math.min(distance, enemy.speed * delta)
+    enemy.x += moveDir * moveAmount
+    enemy.direction = moveDir
+
+    // Animate legs
+    enemy.legPhase += delta * 12
+
+    // Update visual
+    enemy.container.position.set(enemy.x, enemy.y)
+    const rotation = moveDir > 0 ? 0 : Math.PI
+    enemy.container.rotation = rotation + Math.sin(enemy.legPhase) * 0.05
+  }
+
+  private updateEnemyFighting(enemy: EnemyInstance, delta: number): void {
+    // Combat animation - jitter, attack lunges
+    enemy.attackPhase += delta * 5
+
+    // Shake/lunge animation
+    const shakeX = Math.sin(enemy.attackPhase * 3) * 4
+    const shakeY = Math.cos(enemy.attackPhase * 2) * 3
+
+    enemy.container.position.set(
+      enemy.x + shakeX,
+      enemy.y + shakeY
+    )
+
+    // Rotation wobble during combat
+    const baseRotation = enemy.direction > 0 ? 0 : Math.PI
+    enemy.container.rotation = baseRotation + Math.sin(enemy.attackPhase * 4) * 0.15
+  }
+
+  private updateEnemyDying(enemy: EnemyInstance, delta: number): void {
+    enemy.deathProgress += delta * 1.5  // ~0.7 second death animation
+
+    const progress = Math.min(1, enemy.deathProgress)
+
+    // Fall over animation - rotate to be upside down/on side
+    const baseRotation = enemy.direction > 0 ? 0 : Math.PI
+    enemy.container.rotation = baseRotation + (Math.PI * 0.5) * progress
+
+    // Slight fade
+    enemy.container.alpha = 1 - progress * 0.2
+
+    // Legs curl effect via scale
+    const visuals = ENEMY_VISUALS[enemy.type]
+    enemy.container.scale.y = visuals.scale * (1 - progress * 0.2)
+
+    if (enemy.deathProgress >= 1) {
+      enemy.state = 'dead'
+      this.convertToCorpse(enemy)
+    }
+  }
+
+  private updateEnemyRetreating(enemy: EnemyInstance, delta: number): void {
+    // Run away from mound
+    const fleeDir = enemy.x < this.width / 2 ? -1 : 1
+    enemy.x += fleeDir * enemy.speed * 1.8 * delta  // Faster when fleeing
+    enemy.direction = fleeDir
+
+    // Animate legs faster (panicked)
+    enemy.legPhase += delta * 25
+
+    enemy.container.position.set(enemy.x, enemy.y)
+    const rotation = fleeDir > 0 ? 0 : Math.PI
+    enemy.container.rotation = rotation + Math.sin(enemy.legPhase) * 0.1
+
+    // Remove when off screen
+    if (enemy.x < -100 || enemy.x > this.width + 100) {
+      enemy.state = 'gone'
+    }
+  }
+
+  // Remove enemy from scene
+  private removeEnemy(enemy: EnemyInstance): void {
+    if (this.enemyLayer) {
+      this.enemyLayer.removeChild(enemy.container)
+    }
+    enemy.container.destroy()
+  }
+
+  // Convert dead enemy to harvestable corpse
+  private convertToCorpse(enemy: EnemyInstance): void {
+    if (!this.corpseLayer) return
+
+    // Create corpse graphics
+    const corpseContainer = this.createCorpseGraphics(enemy.type)
+    corpseContainer.position.set(enemy.x, enemy.y)
+    corpseContainer.rotation = enemy.container.rotation
+
+    // Remove from enemy layer, add to corpse layer
+    if (this.enemyLayer) {
+      this.enemyLayer.removeChild(enemy.container)
+    }
+    enemy.container.destroy()
+    this.corpseLayer.addChild(corpseContainer)
+
+    const corpse: CorpseInstance = {
+      id: enemy.id + '_corpse',
+      enemyType: enemy.type,
+      x: enemy.x,
+      y: enemy.y,
+      container: corpseContainer,
+      totalValue: enemy.corpseValue,
+      remainingValue: enemy.corpseValue,
+      scale: ENEMY_VISUALS[enemy.type].scale
+    }
+
+    this.corpses.push(corpse)
+  }
+
+  // Trigger combat resolution - called when raid resolves
+  resolveRaidVisuals(victory: boolean): void {
+    // Transition all approaching enemies to fighting state
+    for (const enemy of this.enemies) {
+      if (enemy.state === 'approaching') {
+        enemy.state = 'fighting'
+        enemy.attackPhase = 0
+      }
+    }
+
+    // After combat animation, apply outcome
+    setTimeout(() => {
+      this.applyRaidOutcome(victory)
+    }, 2000)  // 2 seconds of combat animation
+  }
+
+  private applyRaidOutcome(victory: boolean): void {
+    for (const enemy of this.enemies) {
+      if (enemy.state === 'fighting') {
+        if (victory) {
+          enemy.state = 'dying'
+          enemy.deathProgress = 0
+        } else {
+          enemy.state = 'retreating'
+        }
+      }
+    }
+    this.activeRaidId = null
+  }
+
+  // Clear all enemies (e.g., on game reset)
+  clearEnemies(): void {
+    for (const enemy of this.enemies) {
+      this.removeEnemy(enemy)
+    }
+    this.enemies = []
+
+    for (const corpse of this.corpses) {
+      if (this.corpseLayer) {
+        this.corpseLayer.removeChild(corpse.container)
+      }
+      corpse.container.destroy()
+    }
+    this.corpses = []
+
+    this.activeRaidId = null
+  }
+
+  // Get corpses for harvesting by game logic
+  getCorpses(): CorpseInstance[] {
+    return this.corpses
+  }
+
+  // Harvest from a corpse (called by game logic when ants gather)
+  harvestCorpse(corpseId: string, amount: number): number {
+    const corpse = this.corpses.find(c => c.id === corpseId)
+    if (!corpse) return 0
+
+    const harvested = Math.min(amount, corpse.remainingValue)
+    corpse.remainingValue -= harvested
+
+    // Update visual - shrink as harvested
+    const remainingPercent = corpse.remainingValue / corpse.totalValue
+    const newScale = corpse.scale * (0.3 + 0.7 * remainingPercent)
+    corpse.container.scale.set(newScale)
+    corpse.container.alpha = 0.4 + 0.6 * remainingPercent
+
+    // Remove if fully harvested
+    if (corpse.remainingValue <= 0) {
+      this.removeCorpse(corpse)
+    }
+
+    return harvested
+  }
+
+  // Remove a corpse
+  private removeCorpse(corpse: CorpseInstance): void {
+    const index = this.corpses.indexOf(corpse)
+    if (index !== -1) {
+      this.corpses.splice(index, 1)
+    }
+    if (this.corpseLayer) {
+      this.corpseLayer.removeChild(corpse.container)
+    }
+    corpse.container.destroy()
   }
 }

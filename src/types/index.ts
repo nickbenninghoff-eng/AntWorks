@@ -50,8 +50,6 @@ export interface WorkerAssignments {
   water: number
   sand: number
   grassFibers: number
-  resinDrops: number
-  shedSkin: number
   idle: number
 }
 
@@ -67,6 +65,8 @@ export interface ForagerAssignments {
   nectar: number
   pollen: number
   fungalSpores: number
+  resinDrops: number
+  shedSkin: number
   idle: number
 }
 
@@ -179,6 +179,7 @@ export interface GameActions {
 
   // Event System
   processEventCheck: () => void  // Check for random events
+  processInjuryRecovery: () => void  // Heal injured scouts/soldiers over time
   resolveRaid: () => RaidResult | null  // Resolve an active raid
   confrontBoss: (bossId: BossId, soldiers: number) => void  // Start a boss fight
   resolveBossFight: () => BossFightResult | null  // Resolve active boss fight

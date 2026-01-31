@@ -1,8 +1,40 @@
 import { useState } from 'react'
 import { useGameStore } from '../store/gameStore'
-import { BossId } from '../types/events'
+import { BossId, AnyGameEvent } from '../types/events'
 import { predictRaidOutcome } from '../game/eventSystem'
 import './DefensePanel.css'
+
+function formatTimeAgo(timestamp: number): string {
+  const seconds = Math.floor((Date.now() - timestamp) / 1000)
+  if (seconds < 60) return 'just now'
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
+  return `${Math.floor(seconds / 3600)}h ago`
+}
+
+function getDefenseEventIcon(event: AnyGameEvent): string {
+  switch (event.type) {
+    case 'raidIncoming':
+      return '⚔️'
+    case 'threatWarning':
+      return '⚠️'
+    case 'bossDiscovered':
+      return '👹'
+    default:
+      return '🛡️'
+  }
+}
+
+function RecentDefenseEvent({ event }: { event: AnyGameEvent }) {
+  return (
+    <div className={`recent-defense-event event-${event.type}`}>
+      <span className="event-icon">{getDefenseEventIcon(event)}</span>
+      <div className="event-content">
+        <span className="event-description">{event.description}</span>
+        <span className="event-time">{formatTimeAgo(event.timestamp)}</span>
+      </div>
+    </div>
+  )
+}
 
 function formatCountdown(arrivalTime: number): string {
   const remaining = Math.max(0, arrivalTime - Date.now())
@@ -255,6 +287,7 @@ function BossFightProgress() {
 }
 
 export function DefensePanel() {
+  const [collapsed, setCollapsed] = useState(false)
   const eventSystem = useGameStore((state) => state.eventSystem)
   const getColonyDefense = useGameStore((state) => state.getColonyDefense)
   const buildings = useGameStore((state) => state.buildings)
@@ -263,6 +296,11 @@ export function DefensePanel() {
   const colonyDefense = getColonyDefense()
   const guardPostCount = buildings.guardPost.count
   const barracksCount = buildings.soldierBarracks.count
+
+  // Get defense-related events (raids, threats, boss discoveries)
+  const defenseEvents = eventSystem.recentEvents
+    .filter(e => e.type === 'raidIncoming' || e.type === 'threatWarning' || e.type === 'bossDiscovered')
+    .slice(0, 5)
 
   // Get discovered but not defeated bosses
   const activeBosses = Object.entries(bosses)
@@ -273,78 +311,103 @@ export function DefensePanel() {
   const hasActiveBossFight = eventSystem.activeBossFight !== null
 
   return (
-    <div className="defense-panel">
-      <div className="panel-header">
+    <div className={`defense-panel ${collapsed ? 'collapsed' : ''}`}>
+      <div className="panel-header" onClick={() => setCollapsed(!collapsed)}>
         <h3>Colony Defense</h3>
-      </div>
-
-      <div className="defense-stats">
-        <div className="defense-stat main">
-          <span className="stat-label">Defense Strength</span>
-          <span className="stat-value">{colonyDefense}</span>
-        </div>
-
-        <div className="defense-breakdown">
-          <div className="breakdown-item">
-            <span>Soldiers:</span>
-            <span>{eventSystem.soldiersOnGuard}</span>
-          </div>
-          {guardPostCount > 0 && (
-            <div className="breakdown-item">
-              <span>Guard Posts:</span>
-              <span>+{guardPostCount * 10}</span>
-            </div>
-          )}
-          {barracksCount > 0 && (
-            <div className="breakdown-item">
-              <span>Barracks:</span>
-              <span>+{barracksCount * 2}</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      <SoldierAssignment />
-
-      {/* Current Status */}
-      <div className="defense-status">
-        <div className="section-title">Current Status</div>
-        {hasActiveRaid ? (
-          <RaidWarning />
-        ) : hasActiveBossFight ? (
-          <BossFightProgress />
-        ) : (
-          <div className="status-peaceful">
-            All is quiet... for now.
+        {collapsed && (
+          <div className="collapsed-summary">
+            <span className="summary-stat defense-value">{colonyDefense}</span>
+            {hasActiveRaid && <span className="summary-alert raid">⚔️</span>}
+            {hasActiveBossFight && <span className="summary-alert boss">👹</span>}
+            {!hasActiveRaid && !hasActiveBossFight && <span className="summary-status">✓</span>}
           </div>
         )}
+        <span className="collapse-icon">{collapsed ? '▶' : '▼'}</span>
       </div>
 
-      {/* Lurking Threats */}
-      {activeBosses.length > 0 && !hasActiveBossFight && (
-        <div className="lurking-threats">
-          <div className="section-title">Lurking Threats</div>
-          {activeBosses.map((bossId) => (
-            <BossThreat key={bossId} bossId={bossId} />
-          ))}
-        </div>
+      {!collapsed && (
+        <>
+          <div className="defense-stats">
+            <div className="defense-stat main">
+              <span className="stat-label">Defense Strength</span>
+              <span className="stat-value">{colonyDefense}</span>
+            </div>
+
+            <div className="defense-breakdown">
+              <div className="breakdown-item">
+                <span>Soldiers:</span>
+                <span>{eventSystem.soldiersOnGuard}</span>
+              </div>
+              {guardPostCount > 0 && (
+                <div className="breakdown-item">
+                  <span>Guard Posts:</span>
+                  <span>+{guardPostCount * 10}</span>
+                </div>
+              )}
+              {barracksCount > 0 && (
+                <div className="breakdown-item">
+                  <span>Barracks:</span>
+                  <span>+{barracksCount * 2}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <SoldierAssignment />
+
+          {/* Current Status */}
+          <div className="defense-status">
+            <div className="section-title">Current Status</div>
+            {hasActiveRaid ? (
+              <RaidWarning />
+            ) : hasActiveBossFight ? (
+              <BossFightProgress />
+            ) : (
+              <div className="status-peaceful">
+                All is quiet... for now.
+              </div>
+            )}
+          </div>
+
+          {/* Lurking Threats */}
+          {activeBosses.length > 0 && !hasActiveBossFight && (
+            <div className="lurking-threats">
+              <div className="section-title">Lurking Threats</div>
+              {activeBosses.map((bossId) => (
+                <BossThreat key={bossId} bossId={bossId} />
+              ))}
+            </div>
+          )}
+
+          {/* Stats */}
+          <div className="defense-history">
+            <div className="history-stat">
+              <span>Raids Defeated:</span>
+              <span className="stat-wins">{eventSystem.totalRaidsDefeated}</span>
+            </div>
+            <div className="history-stat">
+              <span>Raids Lost:</span>
+              <span className="stat-losses">{eventSystem.totalRaidsLost}</span>
+            </div>
+            <div className="history-stat">
+              <span>Bosses Slain:</span>
+              <span className="stat-bosses">{eventSystem.totalBossesDefeated}</span>
+            </div>
+          </div>
+
+          {/* Recent Defense Events */}
+          {defenseEvents.length > 0 && (
+            <div className="recent-defense-section">
+              <div className="section-title">Recent Events</div>
+              <div className="defense-events-list">
+                {defenseEvents.map((event) => (
+                  <RecentDefenseEvent key={event.id} event={event} />
+                ))}
+              </div>
+            </div>
+          )}
+        </>
       )}
-
-      {/* Stats */}
-      <div className="defense-history">
-        <div className="history-stat">
-          <span>Raids Defeated:</span>
-          <span className="stat-wins">{eventSystem.totalRaidsDefeated}</span>
-        </div>
-        <div className="history-stat">
-          <span>Raids Lost:</span>
-          <span className="stat-losses">{eventSystem.totalRaidsLost}</span>
-        </div>
-        <div className="history-stat">
-          <span>Bosses Slain:</span>
-          <span className="stat-bosses">{eventSystem.totalBossesDefeated}</span>
-        </div>
-      </div>
     </div>
   )
 }

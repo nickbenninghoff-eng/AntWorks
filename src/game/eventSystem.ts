@@ -24,6 +24,7 @@ import {
   BossFightResult,
   BASE_EVENT_PROBABILITIES,
 } from '../types/events'
+import { getEnemyTypeForRaid, getEnemyCount } from '../types/enemies'
 import {
   calculateEventProbabilities,
   getRandomMessage,
@@ -53,10 +54,15 @@ export function createInitialEventSystemState(): EventSystemState {
     recentEvents: [],
     maxRecentEvents: 20,
     lastEventCheck: Date.now(),
-    eventCheckInterval: 30000, // 30 seconds
+    eventCheckInterval: 45000, // 45 seconds (slowed from 30s)
 
     activeRaid: null,
     activeBossFight: null,
+
+    lastRaidResult: null,
+    lastResolvedRaidId: null,
+
+    hasEverHadThreat: false, // Set to true after first threat occurs
 
     discoveredResources: ['crumbs', 'dirt', 'water', 'sand', 'grassFibers'], // Basic resources start unlocked
     discoveredBosses: [],
@@ -72,6 +78,8 @@ export function createInitialEventSystemState(): EventSystemState {
 
     injuredScouts: 0,
     injuredSoldiers: 0,
+    lastScoutRecovery: 0,
+    lastSoldierRecovery: 0,
 
     totalRaidsDefeated: 0,
     totalRaidsLost: 0,
@@ -352,12 +360,18 @@ export function createActiveRaid(event: RaidEvent | ThreatWarningEvent): ActiveR
     ? ((event as RaidEvent).arrivalTime - Date.now()) / 1000
     : (event as ThreatWarningEvent).warningTime
 
+  // Determine enemy type and count based on raid strength
+  const enemyType = getEnemyTypeForRaid(strength)
+  const enemyCount = getEnemyCount(enemyType, strength)
+
   return {
     id: event.id,
     strength,
     arrivalTime,
     warningTime,
     description: event.description,
+    enemyType,
+    enemyCount,
   }
 }
 

@@ -118,7 +118,7 @@ export const initialBuildings: Record<BuildingId, Building> = {
   foragingStation: {
     id: 'foragingStation',
     name: 'Foraging Station',
-    description: 'A staging area for foraging expeditions. Unlocks Foragers and increases food gathering by 20%.',
+    description: 'A staging area for foraging expeditions. Unlocks Foragers, increases food gathering, and expands grass fiber storage.',
     count: 0,
     cost: {
       dirt: 4,
@@ -129,7 +129,8 @@ export const initialBuildings: Record<BuildingId, Building> = {
     effects: [
       { type: 'unlock', antType: 'forager', value: 1 },
       { type: 'gathering', resource: 'crumbs', value: 20, percentage: true },
-      { type: 'housing', antType: 'forager', value: 8 }
+      { type: 'housing', antType: 'forager', value: 8 },
+      { type: 'storage', resource: 'grassFibers', value: 15 }
     ],
     unlocked: false,
     maxCount: 8,
@@ -221,12 +222,13 @@ export const initialBuildings: Record<BuildingId, Building> = {
   soldierBarracks: {
     id: 'soldierBarracks',
     name: 'Soldier Barracks',
-    description: 'Training grounds for soldier ants. Increases maximum soldier population.',
+    description: 'Training grounds for soldier ants. Uses dead insects for combat training. Increases maximum soldier population.',
     count: 0,
     cost: {
       dirt: 7,
       smallPebbles: 15,
-      sand: 10
+      sand: 10,
+      deadInsects: 5
     },
     costMultiplier: 1.35,
     effects: [

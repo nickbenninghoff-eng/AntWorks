@@ -205,12 +205,12 @@ export const RAID_OUTCOME_MESSAGES: Record<RaidOutcome, string[]> = {
 // ==================== PROBABILITY MODIFIERS ====================
 
 export const PROBABILITY_MODIFIERS = {
-  // Scout modifiers
-  perScoutResourceFind: 0.03,      // +3% per scout exploring
-  perScoutResourceDiscovery: 0.015, // +1.5% per scout
-  perScoutThreatWarning: 0.02,     // +2% per scout (better detection)
-  perScoutDanger: 0.005,           // +0.5% per scout (exploration risk)
-  perScoutSpecial: 0.003,          // +0.3% per scout
+  // Scout modifiers (reduced by 50%)
+  perScoutResourceFind: 0.015,     // +1.5% per scout exploring
+  perScoutResourceDiscovery: 0.0075, // +0.75% per scout
+  perScoutThreatWarning: 0.01,     // +1% per scout (better detection)
+  perScoutDanger: 0.0025,          // +0.25% per scout (exploration risk)
+  perScoutSpecial: 0.0015,         // +0.15% per scout
 
   // Soldier modifiers
   perSoldierRaidReduction: 0.005,  // -0.5% per soldier on guard

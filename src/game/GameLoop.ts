@@ -68,6 +68,7 @@ export function useEventSystem() {
   const processEventCheck = useGameStore((state) => state.processEventCheck)
   const resolveRaid = useGameStore((state) => state.resolveRaid)
   const resolveBossFight = useGameStore((state) => state.resolveBossFight)
+  const processInjuryRecovery = useGameStore((state) => state.processInjuryRecovery)
   const eventSystem = useGameStore((state) => state.eventSystem)
 
   const lastEventCheckRef = useRef<number>(Date.now())
@@ -94,6 +95,9 @@ export function useEventSystem() {
           resolveBossFight()
         }
       }
+
+      // Process injury recovery (scouts and soldiers heal over time)
+      processInjuryRecovery()
     }
 
     // Run event checks frequently for raid/boss timers
@@ -102,7 +106,7 @@ export function useEventSystem() {
     return () => {
       clearInterval(intervalId)
     }
-  }, [processEventCheck, resolveRaid, resolveBossFight, eventSystem])
+  }, [processEventCheck, resolveRaid, resolveBossFight, processInjuryRecovery, eventSystem])
 }
 
 // Hook to handle beforeunload (save on close)

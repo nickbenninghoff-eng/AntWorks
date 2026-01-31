@@ -24,7 +24,7 @@ export const DECIMAL_PLACES = 1  // For displaying resources
 export const SAVE_KEY = 'antworks_save'
 
 // Event System
-export const EVENT_CHECK_INTERVAL = 30000  // 30 seconds between event checks
+export const EVENT_CHECK_INTERVAL = 60000  // 60 seconds between event checks
 export const RAID_TICK_INTERVAL = 100  // Check raids every 100ms
 export const INJURY_RECOVERY_TIME = 60000  // 60 seconds to recover from injury
 

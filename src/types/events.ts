@@ -1,5 +1,7 @@
 // Event System Types for Era 1: The Age of Uncertainty
 
+import { EnemyType } from './enemies'
+
 // ==================== EVENT TYPES ====================
 
 export type EventType =
@@ -88,6 +90,9 @@ export interface ActiveRaid {
   arrivalTime: number  // timestamp
   warningTime: number  // how much warning was given
   description: string
+  // Enemy visualization
+  enemyType: EnemyType
+  enemyCount: number
 }
 
 export interface RaidResult {
@@ -176,6 +181,13 @@ export interface EventSystemState {
   activeRaid: ActiveRaid | null
   activeBossFight: BossFight | null
 
+  // Last raid result (for visualization)
+  lastRaidResult: RaidResult | null
+  lastResolvedRaidId: string | null
+
+  // Threat awareness (for UI visibility)
+  hasEverHadThreat: boolean
+
   // Discovery tracking
   discoveredResources: string[]  // Resources discovered through exploration
 
@@ -196,6 +208,8 @@ export interface EventSystemState {
   // Injury tracking
   injuredScouts: number
   injuredSoldiers: number
+  lastScoutRecovery: number
+  lastSoldierRecovery: number
 
   // Statistics
   totalRaidsDefeated: number
@@ -216,12 +230,13 @@ export interface EventProbabilities {
 }
 
 // Default probabilities (modified by scouts, soldiers, colony state)
+// Note: threatWarning and raidIncoming reduced to 50% of original values for better early game balance
 export const BASE_EVENT_PROBABILITIES: EventProbabilities = {
-  nothing: 0.40,
+  nothing: 0.525,        // Increased to compensate for reduced threat probabilities
   resourceFind: 0.25,
   resourceDiscovery: 0.05,
-  threatWarning: 0.10,
-  raidIncoming: 0.15,
+  threatWarning: 0.05,   // Reduced from 0.10 (50%)
+  raidIncoming: 0.075,   // Reduced from 0.15 (50%)
   dangerEncountered: 0.04,
   specialDiscovery: 0.01
 }

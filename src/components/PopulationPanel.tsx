@@ -276,18 +276,6 @@ export function PopulationPanel() {
                 assignments={workerAssignments} totalAnts={ants.worker.count} assignFn={assignWorker}
               />
             )}
-            {resources.resinDrops.unlocked && (
-              <AssignmentSlider<keyof WorkerAssignments>
-                task="resinDrops" label="Resin" icon="💎"
-                assignments={workerAssignments} totalAnts={ants.worker.count} assignFn={assignWorker}
-              />
-            )}
-            {resources.shedSkin.unlocked && (
-              <AssignmentSlider<keyof WorkerAssignments>
-                task="shedSkin" label="Skin" icon="🦎"
-                assignments={workerAssignments} totalAnts={ants.worker.count} assignFn={assignWorker}
-              />
-            )}
             <AssignmentSlider<keyof WorkerAssignments>
               task="idle" label="Idle" icon="💤"
               assignments={workerAssignments} totalAnts={ants.worker.count} assignFn={assignWorker}
@@ -345,6 +333,20 @@ export function PopulationPanel() {
             {resources.fungalSpores.unlocked && (
               <AssignmentSlider<keyof ForagerAssignments>
                 task="fungalSpores" label="Spores" icon="🍄"
+                assignments={foragerAssignments} totalAnts={ants.forager.count} assignFn={assignForager}
+              />
+            )}
+            {/* Resin Drops - discovered by scouts */}
+            {resources.resinDrops.unlocked && (
+              <AssignmentSlider<keyof ForagerAssignments>
+                task="resinDrops" label="Resin" icon="🟠"
+                assignments={foragerAssignments} totalAnts={ants.forager.count} assignFn={assignForager}
+              />
+            )}
+            {/* Shed Skin - always available since it's a basic resource */}
+            {resources.shedSkin.unlocked && (
+              <AssignmentSlider<keyof ForagerAssignments>
+                task="shedSkin" label="Skin" icon="🦎"
                 assignments={foragerAssignments} totalAnts={ants.forager.count} assignFn={assignForager}
               />
             )}

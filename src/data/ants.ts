@@ -21,9 +21,7 @@ export const initialAnts: Record<AntId, AntCaste> = {
       dirt: 0.3,
       water: 0.2,
       sand: 0.2,
-      grassFibers: 0.25,
-      resinDrops: 0.15,
-      shedSkin: 0.1
+      grassFibers: 0.25
     },
     unlocked: true,
     canGather: true
@@ -35,9 +33,9 @@ export const initialAnts: Record<AntId, AntCaste> = {
     name: 'Soldier',
     description: 'Strong defenders who gather tough resources like dead insects and pebbles.',
     count: 0,
-    maxCount: 5,  // Initial cap, increased by Soldier Barracks
-    foodConsumption: 2.0,   // Higher consumption per roadmap
-    waterConsumption: 1.0,
+    maxCount: 0,  // No base capacity - requires Guard Post
+    foodConsumption: 0.5,
+    waterConsumption: 0.25,
     productionCost: {
       crumbs: 30,
       water: 15,
@@ -58,9 +56,9 @@ export const initialAnts: Record<AntId, AntCaste> = {
     name: 'Nurse',
     description: 'Caretakers who speed up ant production and tend to larvae.',
     count: 0,
-    maxCount: 5,  // Limited, increased by Nursery
-    foodConsumption: 0.3,   // Reduced from 1.5 - support units are efficient
-    waterConsumption: 0.15, // Reduced from 0.5
+    maxCount: 0,  // No base capacity - requires Nursery
+    foodConsumption: 0.15,
+    waterConsumption: 0.15,
     productionCost: {
       crumbs: 25,
       water: 10,
@@ -78,9 +76,9 @@ export const initialAnts: Record<AntId, AntCaste> = {
     name: 'Scout',
     description: 'Fast explorers who discover new areas and resources.',
     count: 0,
-    maxCount: 3,  // Very limited
-    foodConsumption: 0.25,  // Reduced from 0.8 - scouts are lightweight
-    waterConsumption: 0.1,  // Reduced from 0.3
+    maxCount: 0,  // No base capacity - requires Scout Outpost
+    foodConsumption: 0.2,
+    waterConsumption: 0.15,
     productionCost: {
       crumbs: 20,
       water: 8
@@ -95,11 +93,11 @@ export const initialAnts: Record<AntId, AntCaste> = {
   forager: {
     id: 'forager',
     name: 'Forager',
-    description: 'Specialists who gather food resources like nectar, pollen, and fungal spores.',
+    description: 'Specialists who gather organic resources like nectar, pollen, resin, and shed skin.',
     count: 0,
-    maxCount: 8,  // Initial cap, increased by Foraging Station
-    foodConsumption: 0.5,   // Reduced from 1.0 - foragers are efficient
-    waterConsumption: 0.2,  // Reduced from 0.5 - foragers are efficient
+    maxCount: 0,  // No base capacity - requires Foraging Station
+    foodConsumption: 0.15,
+    waterConsumption: 0.1,
     productionCost: {
       crumbs: 20,
       water: 10,
@@ -108,11 +106,13 @@ export const initialAnts: Record<AntId, AntCaste> = {
     productionCostMultiplier: 1.35,
     productionTime: 10,
     gatherRates: {
-      crumbs: 0.8,    // Better at food gathering than workers
-      water: 0.3,
+      crumbs: 1.0,    // Better at food gathering than workers
+      water: 0.5,
       nectar: 0.4,
       pollen: 0.3,
-      fungalSpores: 0.15
+      fungalSpores: 0.15,
+      resinDrops: 0.2,
+      shedSkin: 0.15
     },
     unlocked: false,  // Unlocks with Foraging Station
     canGather: true
@@ -124,8 +124,8 @@ export const initialAnts: Record<AntId, AntCaste> = {
     description: 'The heart of the colony. Produces eggs that become new ants.',
     count: 1,  // Colony starts with a queen
     maxCount: 1,  // Only one queen in Era 1
-    foodConsumption: 5.0,   // High consumption
-    waterConsumption: 2.0,
+    foodConsumption: 1.0,
+    waterConsumption: 1.0,
     productionCost: {},  // Queens cannot be produced normally
     productionCostMultiplier: 1,
     productionTime: 0,
@@ -139,9 +139,9 @@ export const initialAnts: Record<AntId, AntCaste> = {
     name: 'Drone',
     description: 'Male ants for reproduction. Important for Era 2 expansion.',
     count: 0,
-    maxCount: 3,  // Limited, increased by Queen's Chamber
-    foodConsumption: 0.4,   // Reduced from 1.5 - drones are lazy but efficient
-    waterConsumption: 0.2,  // Reduced from 0.5
+    maxCount: 0,  // No base capacity - requires Queen's Chamber
+    foodConsumption: 0.15,
+    waterConsumption: 0.1,
     productionCost: {
       crumbs: 40,
       water: 20,
@@ -161,8 +161,6 @@ export const initialWorkerAssignments: WorkerAssignments = {
   water: 0,
   sand: 0,
   grassFibers: 0,
-  resinDrops: 0,
-  shedSkin: 0,
   idle: 1  // Start with 1 idle worker
 }
 
@@ -178,6 +176,8 @@ export const initialForagerAssignments: ForagerAssignments = {
   nectar: 0,
   pollen: 0,
   fungalSpores: 0,
+  resinDrops: 0,
+  shedSkin: 0,
   idle: 0
 }
 

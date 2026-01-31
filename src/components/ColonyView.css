@@ -30,6 +30,7 @@
   top: 0;
   left: 0;
   right: 0;
+  bottom: 0;
   padding: 16px;
   display: flex;
   justify-content: space-between;
@@ -63,6 +64,24 @@
   cursor: grabbing;
 }
 
-.colony-view:active .click-hint {
+.colony-view.panning {
+  cursor: grabbing;
+}
+
+.colony-view:active .click-hint,
+.colony-view.panning .click-hint {
   transform: scale(1.1);
+  animation: none;
+}
+
+.zoom-indicator {
+  position: absolute;
+  bottom: 16px;
+  right: 16px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #aaa;
+  padding: 6px 12px;
+  border-radius: 15px;
+  font-size: 11px;
+  pointer-events: none;
 }

@@ -3,7 +3,9 @@ import { ResourceBar } from './components/ResourceBar'
 import { PopulationPanel } from './components/PopulationPanel'
 import { BuildingPanel } from './components/BuildingPanel'
 import { ColonyView } from './components/ColonyView'
-import { ToastProvider, UnlockNotifier } from './components/Toast'
+import { ExplorationPanel } from './components/ExplorationPanel'
+import { DefensePanel } from './components/DefensePanel'
+import { ToastProvider, UnlockNotifier, EventNotifier } from './components/Toast'
 import { useGameLifecycle } from './game/GameLoop'
 import { useGameStore } from './store/gameStore'
 import { hasSave, formatOfflineTime } from './store/saveLoad'
@@ -106,6 +108,30 @@ function SaveControls() {
   )
 }
 
+function EventPanels() {
+  const scoutOutpostBuilt = useGameStore((state) => state.buildings.scoutOutpost?.count > 0)
+  const guardPostBuilt = useGameStore((state) => state.buildings.guardPost?.count > 0)
+  const hasActiveRaid = useGameStore((state) => state.eventSystem.activeRaid !== null)
+  const hasActiveBossFight = useGameStore((state) => state.eventSystem.activeBossFight !== null)
+  const hasEverHadThreat = useGameStore((state) => state.eventSystem.hasEverHadThreat)
+
+  // Show panels if relevant buildings are built or there's active/past combat
+  const showExploration = scoutOutpostBuilt
+  // Defense panel shows permanently after first threat, or if guard post built, or during combat
+  const showDefense = guardPostBuilt || hasActiveRaid || hasActiveBossFight || hasEverHadThreat
+
+  if (!showExploration && !showDefense) {
+    return null
+  }
+
+  return (
+    <div className="event-panels">
+      {showExploration && <ExplorationPanel />}
+      {showDefense && <DefensePanel />}
+    </div>
+  )
+}
+
 function App() {
   const load = useGameStore((state) => state.load)
 
@@ -140,6 +166,7 @@ function App() {
   return (
     <ToastProvider>
       <UnlockNotifier />
+      <EventNotifier />
       <div className="app">
         <header className="app-header">
           <h1>Ant Works</h1>
@@ -151,6 +178,7 @@ function App() {
 
         <main className="app-main">
           <PopulationPanel />
+          <EventPanels />
           <ColonyView />
           <BuildingPanel />
         </main>

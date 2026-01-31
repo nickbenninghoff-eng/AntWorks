@@ -464,7 +464,10 @@ export const useGameStore = create<GameStore>((set, get) => ({
             newResources.deadInsects.unlocked = true
             newResources.smallPebbles.unlocked = true
           }
-          // Forager resources unlock via building triggers in checkUnlocks()
+          // Also unlock Nectar for Foragers (needed for Nurses)
+          if (antType === 'forager') {
+            newResources.nectar.unlocked = true
+          }
         }
         if (effect.type === 'eraProgress') {
           // Advance era when monument is built
@@ -687,7 +690,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
           migratedAnts[id] = {
             ...defaultAnt,
             ...data.ants[id],
-            canGather: defaultAnt.canGather  // Ensure new field exists
+            canGather: defaultAnt.canGather,  // Ensure new field exists
+            // Merge gatherRates to include new resources that old saves don't have
+            gatherRates: {
+              ...defaultAnt.gatherRates,
+              ...data.ants[id].gatherRates
+            }
           }
         } else {
           migratedAnts[id] = { ...defaultAnt }
@@ -741,15 +749,16 @@ export const useGameStore = create<GameStore>((set, get) => ({
       ) as GameState['resources']
 
       // Migration: Add missing worker assignments
+      // Migrate workers off resinDrops/shedSkin (now forager tasks) to idle
+      const oldResinWorkers = data.workerAssignments?.resinDrops ?? 0
+      const oldSkinWorkers = data.workerAssignments?.shedSkin ?? 0
       const migratedWorkerAssignments: WorkerAssignments = {
         crumbs: data.workerAssignments?.crumbs ?? 0,
         dirt: data.workerAssignments?.dirt ?? 0,
         water: data.workerAssignments?.water ?? 0,
         sand: data.workerAssignments?.sand ?? 0,
         grassFibers: data.workerAssignments?.grassFibers ?? 0,
-        resinDrops: data.workerAssignments?.resinDrops ?? 0,
-        shedSkin: data.workerAssignments?.shedSkin ?? 0,
-        idle: data.workerAssignments?.idle ?? 1
+        idle: (data.workerAssignments?.idle ?? 1) + oldResinWorkers + oldSkinWorkers
       }
 
       // Migration: Add soldier/forager assignments if missing
@@ -759,12 +768,15 @@ export const useGameStore = create<GameStore>((set, get) => ({
         idle: 0
       }
 
-      const migratedForagerAssignments: ForagerAssignments = data.foragerAssignments || {
-        crumbs: 0,
-        nectar: 0,
-        pollen: 0,
-        fungalSpores: 0,
-        idle: 0
+      const migratedForagerAssignments: ForagerAssignments = {
+        crumbs: data.foragerAssignments?.crumbs || 0,
+        water: data.foragerAssignments?.water || 0,
+        nectar: data.foragerAssignments?.nectar || 0,
+        pollen: data.foragerAssignments?.pollen || 0,
+        fungalSpores: data.foragerAssignments?.fungalSpores || 0,
+        resinDrops: data.foragerAssignments?.resinDrops || 0,
+        shedSkin: data.foragerAssignments?.shedSkin || 0,
+        idle: data.foragerAssignments?.idle || 0
       }
 
       set({
@@ -1005,24 +1017,34 @@ export const useGameStore = create<GameStore>((set, get) => ({
       }
 
       case 'threatWarning': {
+        // Gate threats behind Worker Quarters milestone
+        if (state.buildings.workerQuarters.count < 1) {
+          break // No threats until player has Worker Quarters
+        }
         // Generate warning and schedule raid
         const event = generateThreatWarningEvent(scoutsExploring)
         const raid = createActiveRaid(event)
         newEventSystem = {
           ...newEventSystem,
-          activeRaid: raid
+          activeRaid: raid,
+          hasEverHadThreat: true // Mark that threats are now known
         }
         pendingEvents.push(event)
         break
       }
 
       case 'raidIncoming': {
+        // Gate threats behind Worker Quarters milestone
+        if (state.buildings.workerQuarters.count < 1) {
+          break // No threats until player has Worker Quarters
+        }
         // Direct raid with less warning
         const event = generateRaidEvent(scoutsExploring)
         const raid = createActiveRaid(event)
         newEventSystem = {
           ...newEventSystem,
-          activeRaid: raid
+          activeRaid: raid,
+          hasEverHadThreat: true // Mark that threats are now known
         }
         pendingEvents.push(event)
         break
@@ -1151,7 +1173,12 @@ export const useGameStore = create<GameStore>((set, get) => ({
     // Apply results
     const newResources = { ...state.resources }
     const newAnts = { ...state.ants }
-    let newEventSystem: GameState['eventSystem'] = { ...state.eventSystem, activeRaid: null }
+    let newEventSystem: GameState['eventSystem'] = {
+      ...state.eventSystem,
+      activeRaid: null,
+      lastRaidResult: result,
+      lastResolvedRaidId: raid.id
+    }
 
     // Apply resource losses
     for (const [resourceId, amount] of Object.entries(result.resourcesLost)) {
@@ -1176,18 +1203,85 @@ export const useGameStore = create<GameStore>((set, get) => ({
     )
 
     // Apply soldier deaths
+    let newSoldierAssignments = { ...state.soldierAssignments }
     if (result.soldiersKilled > 0) {
+      const oldCount = newAnts.soldier.count
+      const newCount = Math.max(0, oldCount - result.soldiersKilled)
       newAnts.soldier = {
         ...newAnts.soldier,
-        count: Math.max(0, newAnts.soldier.count - result.soldiersKilled)
+        count: newCount
+      }
+
+      // Adjust soldier assignments to match new count
+      const totalAssigned = Object.entries(newSoldierAssignments)
+        .filter(([key]) => key !== 'idle')
+        .reduce((sum, [, val]) => sum + val, 0)
+
+      if (totalAssigned > newCount) {
+        const excess = totalAssigned - newCount
+        let remaining = excess
+
+        const tasks = Object.keys(newSoldierAssignments).filter(k => k !== 'idle') as (keyof typeof newSoldierAssignments)[]
+        for (const task of tasks) {
+          if (remaining <= 0) break
+          const current = newSoldierAssignments[task]
+          if (current > 0) {
+            const reduction = Math.min(current, Math.ceil(remaining * (current / totalAssigned)))
+            newSoldierAssignments[task] = current - reduction
+            remaining -= reduction
+          }
+        }
+
+        const newTotalAssigned = Object.entries(newSoldierAssignments)
+          .filter(([key]) => key !== 'idle')
+          .reduce((sum, [, val]) => sum + val, 0)
+        newSoldierAssignments.idle = Math.max(0, newCount - newTotalAssigned)
+      } else {
+        newSoldierAssignments.idle = Math.max(0, newCount - totalAssigned)
       }
     }
 
     // Apply worker deaths
+    let newWorkerAssignments = { ...state.workerAssignments }
     if (result.workersKilled > 0) {
+      const oldCount = newAnts.worker.count
+      const newCount = Math.max(0, oldCount - result.workersKilled)
       newAnts.worker = {
         ...newAnts.worker,
-        count: Math.max(0, newAnts.worker.count - result.workersKilled)
+        count: newCount
+      }
+
+      // Adjust worker assignments to match new count
+      // First reduce from idle, then proportionally from other tasks
+      const totalAssigned = Object.entries(newWorkerAssignments)
+        .filter(([key]) => key !== 'idle')
+        .reduce((sum, [, val]) => sum + val, 0)
+
+      if (totalAssigned > newCount) {
+        // More workers assigned than we have - need to reduce assignments
+        const excess = totalAssigned - newCount
+        let remaining = excess
+
+        // Reduce proportionally from each non-idle task
+        const tasks = Object.keys(newWorkerAssignments).filter(k => k !== 'idle') as (keyof typeof newWorkerAssignments)[]
+        for (const task of tasks) {
+          if (remaining <= 0) break
+          const current = newWorkerAssignments[task]
+          if (current > 0) {
+            const reduction = Math.min(current, Math.ceil(remaining * (current / totalAssigned)))
+            newWorkerAssignments[task] = current - reduction
+            remaining -= reduction
+          }
+        }
+
+        // Recalculate idle
+        const newTotalAssigned = Object.entries(newWorkerAssignments)
+          .filter(([key]) => key !== 'idle')
+          .reduce((sum, [, val]) => sum + val, 0)
+        newWorkerAssignments.idle = Math.max(0, newCount - newTotalAssigned)
+      } else {
+        // Just reduce idle count
+        newWorkerAssignments.idle = Math.max(0, newCount - totalAssigned)
       }
     }
 
@@ -1215,6 +1309,8 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({
       resources: newResources,
       ants: newAnts,
+      workerAssignments: newWorkerAssignments,
+      soldierAssignments: newSoldierAssignments,
       eventSystem: newEventSystem,
       pendingEventNotifications: [...state.pendingEventNotifications, resultEvent]
     })
@@ -1310,10 +1406,41 @@ export const useGameStore = create<GameStore>((set, get) => ({
     }
 
     // Apply soldier losses
+    let newSoldierAssignments = { ...state.soldierAssignments }
     if (result.soldiersLost > 0) {
+      const oldCount = newAnts.soldier.count
+      const newCount = Math.max(0, oldCount - result.soldiersLost)
       newAnts.soldier = {
         ...newAnts.soldier,
-        count: Math.max(0, newAnts.soldier.count - result.soldiersLost)
+        count: newCount
+      }
+
+      // Adjust soldier assignments to match new count
+      const totalAssigned = Object.entries(newSoldierAssignments)
+        .filter(([key]) => key !== 'idle')
+        .reduce((sum, [, val]) => sum + val, 0)
+
+      if (totalAssigned > newCount) {
+        const excess = totalAssigned - newCount
+        let remaining = excess
+
+        const tasks = Object.keys(newSoldierAssignments).filter(k => k !== 'idle') as (keyof typeof newSoldierAssignments)[]
+        for (const task of tasks) {
+          if (remaining <= 0) break
+          const current = newSoldierAssignments[task]
+          if (current > 0) {
+            const reduction = Math.min(current, Math.ceil(remaining * (current / totalAssigned)))
+            newSoldierAssignments[task] = current - reduction
+            remaining -= reduction
+          }
+        }
+
+        const newTotalAssigned = Object.entries(newSoldierAssignments)
+          .filter(([key]) => key !== 'idle')
+          .reduce((sum, [, val]) => sum + val, 0)
+        newSoldierAssignments.idle = Math.max(0, newCount - newTotalAssigned)
+      } else {
+        newSoldierAssignments.idle = Math.max(0, newCount - totalAssigned)
       }
     }
 
@@ -1330,12 +1457,67 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({
       bosses: newBosses,
       ants: newAnts,
+      soldierAssignments: newSoldierAssignments,
       resources: newResources,
       eventSystem: newEventSystem,
       pendingEventNotifications: [...state.pendingEventNotifications, resultEvent]
     })
 
     return result
+  },
+
+  // Process injury recovery - called periodically from game loop
+  processInjuryRecovery: () => {
+    const state = get()
+    const now = Date.now()
+    const RECOVERY_TIME = 60000 // 60 seconds per recovery
+
+    const newEventSystem = { ...state.eventSystem }
+    let changed = false
+
+    // Recover injured scouts
+    if (newEventSystem.injuredScouts > 0) {
+      if (newEventSystem.lastScoutRecovery === 0) {
+        // Start the recovery timer
+        newEventSystem.lastScoutRecovery = now
+        changed = true
+      } else if (now - newEventSystem.lastScoutRecovery >= RECOVERY_TIME) {
+        // Heal one scout
+        newEventSystem.injuredScouts = Math.max(0, newEventSystem.injuredScouts - 1)
+        newEventSystem.lastScoutRecovery = now
+        changed = true
+      }
+    } else {
+      // No injured scouts, reset timer
+      if (newEventSystem.lastScoutRecovery !== 0) {
+        newEventSystem.lastScoutRecovery = 0
+        changed = true
+      }
+    }
+
+    // Recover injured soldiers
+    if (newEventSystem.injuredSoldiers > 0) {
+      if (newEventSystem.lastSoldierRecovery === 0) {
+        // Start the recovery timer
+        newEventSystem.lastSoldierRecovery = now
+        changed = true
+      } else if (now - newEventSystem.lastSoldierRecovery >= RECOVERY_TIME) {
+        // Heal one soldier
+        newEventSystem.injuredSoldiers = Math.max(0, newEventSystem.injuredSoldiers - 1)
+        newEventSystem.lastSoldierRecovery = now
+        changed = true
+      }
+    } else {
+      // No injured soldiers, reset timer
+      if (newEventSystem.lastSoldierRecovery !== 0) {
+        newEventSystem.lastSoldierRecovery = 0
+        changed = true
+      }
+    }
+
+    if (changed) {
+      set({ eventSystem: newEventSystem })
+    }
   },
 
   // Clear event notifications (called by UI after displaying)
